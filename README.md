@@ -75,6 +75,20 @@ El script del usuario no incluye agenda ni notas profesionales. La migración op
 
 Si esas tablas no existen, el registro principal, el historial y el listado de pacientes siguen funcionando. La app informa que agenda y notas necesitan el módulo adicional. En demo ambos módulos están disponibles con datos ficticios. No se envían correos ni notificaciones ni se crean enlaces de videollamada.
 
+## Instalación como app (PWA)
+
+La app ofrece «Instalar ClearMind» cuando Chrome/Edge emiten `beforeinstallprompt`. El aviso aparece tras seis segundos, permite posponerlo durante siete días y se oculta al instalar o al abrir en modo independiente. En iPhone/iPad ofrece instrucciones para Safari: Compartir → Agregar a pantalla de inicio → Agregar. No solicita permisos de notificaciones.
+
+El manifiesto incluye íconos PNG de 192 y 512 px, uno adaptable (`maskable`) y un ícono para Apple, derivados del símbolo de la marca. Se pueden regenerar en Windows con `./scripts/generate-pwa-icons.ps1`.
+
+Para comprobar instalación real, usar HTTPS en el despliegue, o `localhost`/`127.0.0.1` con una compilación de producción (`npm run build` y `npm run preview`). El service worker se genera en producción; Vite en modo desarrollo no ofrece la misma prueba. El navegador decide cuándo habilita la instalación. La PWA permite abrir el espacio como app; consultar o guardar registros reales sigue requiriendo conexión.
+
+```sh
+node scripts/pwa-browser.mjs
+```
+
+La prueba de PWA usa la compilación servida en `http://127.0.0.1:4173` por defecto y la misma configuración de Playwright/Edge descrita abajo. Valida manifiesto, dimensiones de íconos, service worker activo y criterios de instalación de Chromium; simula las respuestas del diálogo para probar aceptación, rechazo, errores, posposición, móvil e instrucciones de iOS sin instalar en el equipo. Las instrucciones de iOS requieren además una comprobación manual en Safari de un dispositivo Apple.
+
 ## Pruebas
 
 ```sh

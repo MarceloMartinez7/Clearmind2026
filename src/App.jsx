@@ -18,6 +18,7 @@ import AdultHomePage from "./features/clearmind/pages/AdultHomePage";
 import KidsHomePage from "./features/clearmind-kids/pages/KidsHomePage";
 import PsychologistDashboard from "./features/psychologist/pages/PsychologistDashboard";
 import NotFoundPage from "./components/common/NotFoundPage";
+import InstallPrompt from "./components/common/InstallPrompt";
 
 import { getRoleRoute } from "./utils/roleRedirect";
 
@@ -107,6 +108,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <InstallPrompt />
       </AuthProvider>
     </BrowserRouter>
   );

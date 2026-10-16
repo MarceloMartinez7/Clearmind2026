@@ -4,7 +4,7 @@ La psicóloga crea la cuenta del paciente desde **Agregar paciente**, escribe un
 
 Desde **Cuentas de pacientes → Restablecer contraseña** puede establecer otra contraseña temporal para un paciente actualmente asignado. La contraseña definitiva nunca se muestra a la psicóloga. «Olvidé mi contraseña» indica al paciente que contacte a su psicóloga.
 
-La demo permite probar altas de Adultos y Kids y restablecimientos con datos ficticios. No crea cuentas Auth ni conserva contraseñas en el navegador.
+La demo permite probar altas de Adultos y Kids y restablecimientos con datos ficticios. No crea cuentas Auth ni conserva contraseñas en el navegador. Adultos y Kids tienen además **Cambiar contraseña** en su menú; permite cambiar la personal después del primer ingreso. El formulario confirma la nueva contraseña y permite mostrarla/ocultarla. La demo ofrece una simulación sin modificar cuentas.
 
 ## Instalación
 

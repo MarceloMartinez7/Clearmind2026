@@ -14,6 +14,18 @@ npm run lint
 Demos sin cuenta: `/demo/adultos`, `/demo/kids`, `/demo/psicologa`.
 Espacios reales protegidos: `/clearmind`, `/clearmind-kids`, `/psicologa`.
 
+## Diario terapéutico
+
+Adultos y Kids tienen **Mi diario terapéutico** en el menú y **Escribir en mi diario terapéutico** en el inicio. Cada entrada admite un título opcional (150 caracteres) y un texto libre (hasta 10 000), sin completar el registro emocional guiado. El historial conserva fechas y saltos de línea. El paciente ve antes de escribir que su psicóloga asignada puede leer las entradas guardadas y que el espacio no se revisa en tiempo real.
+
+La psicóloga accede desde **Diarios terapéuticos**, con búsqueda por nombre y filtros Adultos/Kids, y desde la ficha individual. Las notas profesionales siguen siendo independientes del diario compartido. El registro guiado permanece en **Mis registros emocionales**.
+
+Se guarda en `public.patient_diary_entries`, creada por `supabase/migrations/202610150001_patient_diaries.sql` después de 003 y 004. Esta migración ya se aplicó al proyecto conectado `Clearmind2026` el 15 de octubre de 2026; no volver a ejecutarla allí. Para otro proyecto, aplicarla una sola vez después del módulo de cuentas. No modifica el esquema base entregado por el usuario. Si falta la tabla, se informa en el diario y el registro guiado sigue funcionando.
+
+RLS permite leer al paciente y a su psicóloga actualmente asignada. Solo el paciente puede crear entradas, con consentimiento activo, seguimiento activo y cambio de contraseña temporal completo. La API no permite editar/eliminar entradas ni insertar IDs o fechas de auditoría personalizados. `written_at` conserva el momento de escritura del dispositivo; `client_entry_id` evita duplicados al sincronizar. La auditoría guarda identificadores, sin copiar el texto. Las copias reales sin conexión se guardan en IndexedDB, separadas por cuenta; en demo se conserva la clave ficticia existente v2. Un fallo del almacenamiento conserva el texto en el formulario.
+
+El menú de adultos y Kids también ofrece **Cambiar contraseña**. El primer ingreso sigue exigiendo reemplazar la temporal en `/cambiar-contrasena`; los cambios posteriores usan el mismo formulario, con confirmación y mostrar/ocultar. La demo simula el cambio sin guardar contraseñas ni tocar cuentas reales.
+
 ## El registro principal
 
 El formulario guarda exactamente estos datos en `public.emotional_records`:
@@ -55,7 +67,7 @@ La propuesta anterior se conserva en `supabase/archive/` y no debe aplicarse a e
 4. Completar el proceso de consentimiento correspondiente y registrar sus eventos con el actor correcto. El script exige un evento vigente `accepted` de tipo `emotional_data_processing` para INSERT/UPDATE. Para menores, el propio script reserva la aceptación de tratamiento de datos al representante verificado. La app no inventa aceptaciones ni verifica representantes.
 5. Entrar como paciente, guardar un registro completo y comprobar que lo ve la psicóloga asignada. Repetir con otro paciente y una psicóloga no asignada para comprobar el aislamiento real de RLS.
 
-La app consulta el último evento de consentimiento con el mismo orden del script (`created_at DESC, id DESC`). Si falta o está revocado, informa del paso pendiente y bloquea guardar. También traduce un rechazo RLS al guardar a un mensaje comprensible. No guarda borradores ni contenido real del diario en localStorage.
+La app consulta el último evento de consentimiento con el mismo orden del script (`created_at DESC, id DESC`). Si falta o está revocado, informa del paso pendiente y bloquea guardar. Sin conexión usa el último estado descargado; Supabase vuelve a comprobarlo al enviar. También traduce un rechazo RLS a un mensaje comprensible. No guarda borradores sin confirmar; las entradas guardadas y los datos descargados sí tienen una copia en IndexedDB para uso offline.
 
 Según las políticas entregadas, el paciente y su psicóloga actualmente asignada pueden leer los registros. El módulo de cuentas exige además que el paciente haya cambiado su contraseña temporal antes de leer o guardar su diario. No existe una columna `shared` ni privacidad seleccionable por registro; la interfaz refleja esa regla. Los representantes no obtienen acceso al contenido de los registros por la mera vinculación.
 
@@ -81,10 +93,11 @@ La app ofrece «Instalar ClearMind» cuando Chrome/Edge emiten `beforeinstallpro
 
 El manifiesto incluye íconos PNG de 192 y 512 px, uno adaptable (`maskable`) y un ícono para Apple, derivados del símbolo de la marca. Se pueden regenerar en Windows con `./scripts/generate-pwa-icons.ps1`.
 
-Para comprobar instalación real, usar HTTPS en el despliegue, o `localhost`/`127.0.0.1` con una compilación de producción (`npm run build` y `npm run preview`). El service worker se genera en producción; Vite en modo desarrollo no ofrece la misma prueba. El navegador decide cuándo habilita la instalación. La PWA permite abrir el espacio como app; consultar o guardar registros reales sigue requiriendo conexión.
+Para comprobar instalación real, usar HTTPS en el despliegue, o `localhost`/`127.0.0.1` con una compilación de producción (`npm run build` y `npm run preview`). El service worker se genera en producción; Vite en modo desarrollo no ofrece la misma prueba. El navegador decide cuándo habilita la instalación. Después del primer inicio y carga con internet, se pueden consultar los datos descargados y guardar entradas sin conexión. La app sincroniza pendientes al recuperar conexión con la misma cuenta; si está cerrada, al volver a abrirla. Ver [persistencia, instalación y límites](supabase/OFFLINE_SETUP.md).
 
 ```sh
 node scripts/pwa-browser.mjs
+node scripts/offline-browser.mjs
 ```
 
 La prueba de PWA usa la compilación servida en `http://127.0.0.1:4173` por defecto y la misma configuración de Playwright/Edge descrita abajo. Valida manifiesto, dimensiones de íconos, service worker activo y criterios de instalación de Chromium; simula las respuestas del diálogo para probar aceptación, rechazo, errores, posposición, móvil e instrucciones de iOS sin instalar en el equipo. Las instrucciones de iOS requieren además una comprobación manual en Safari de un dispositivo Apple.
@@ -95,12 +108,17 @@ La prueba de PWA usa la compilación servida en `http://127.0.0.1:4173` por defe
 node scripts/record-model.test.mjs
 node scripts/smoke.mjs
 node scripts/service-contract.mjs
+node scripts/diary-browser.mjs
+node scripts/accounts-browser.mjs
+node scripts/accounts-database.test.mjs
 ```
 
-Los dos últimos necesitan servidor Vite activo, Playwright y Microsoft Edge. Si Playwright está en un runtime externo, establecer `CLEARMIND_PLAYWRIGHT_PATH` al `package.json` de ese paquete. `CLEARMIND_URL` permite cambiar la URL de prueba; por defecto `http://127.0.0.1:5173`.
+Las pruebas de navegador y de contrato necesitan servidor Vite activo, Playwright y Microsoft Edge. Si Playwright está en un runtime externo, establecer `CLEARMIND_PLAYWRIGHT_PATH` al `package.json` de ese paquete. `CLEARMIND_URL` permite cambiar la URL de prueba; por defecto `http://127.0.0.1:5173`.
 
 - Modelo: nombres exactos de columnas, límites 0/10, una o dos emociones sin duplicados, fechas y longitudes.
 - Navegador: formulario adulto y Kids, todos los campos, persistencia de demo, historial, segunda emoción, panel profesional, agenda/notas de demo, móvil y errores de ejecución.
 - Contrato de servicio: respuestas Supabase simuladas, consultas a las tablas del script, payload exacto, consentimiento aceptado/revocado, rechazo RLS y ausencia de tablas opcionales. No hace cambios en un proyecto real ni verifica políticas de un servidor real.
+
+Las pruebas de diario cubren escritura de adultos/Kids, historial propio, saltos de línea, acceso de la psicóloga por listado/ficha, filtros, texto conservado tras fallo, consentimiento revocado, pausa y móvil. El contrato comprueba payload, rechazo RLS y tabla ausente. Las pruebas de PostgreSQL comprueban aislamiento, cambio de contraseña, permisos de columnas y auditoría. La suite de base de datos requiere PGlite en `tmp/account-check` (ver `supabase/ACCOUNT_SETUP.md`).
 
 La demo usa exclusivamente `clearmind:demo:v2` en localStorage; conserva sin modificar la antigua clave v1. Para reiniciar la demo, borrar solo la clave v2. No introducir información personal real. Capturas temporales en `tmp/brand/`.

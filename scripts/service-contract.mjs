@@ -15,14 +15,17 @@ await page.route('**/src/services/supabase/client.js*', async route => {
   await route.fulfill({ response, body: source });
 });
 const requests = [];
-let consent = 'accepted'; let rejectInsert = false;
+let consent = 'accepted'; let rejectInsert = false; let diaryAvailable = false;
 await page.route('**/auth/v1/**', route => route.fulfill({ status:200,contentType:'application/json',body:JSON.stringify({ id:'contract-patient',aud:'authenticated',role:'authenticated',email:'fixture@example.invalid',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z' }) }));
 await page.route('**/rest/v1/**',async route => {
   const request=route.request(); const url=new URL(request.url()); const table=url.pathname.split('/').at(-1);
   requests.push({table,method:request.method(),query:url.search,body:request.postDataJSON()});
   let data;
-  if (['appointments','clinical_notes'].includes(table)) return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST205',message:'Optional table absent'})});
-  if (table==='emotional_records' && request.method()==='POST') {
+  if (['appointments','clinical_notes'].includes(table) || (table==='patient_diary_entries' && !diaryAvailable)) return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST205',message:'Optional table absent'})});
+  if (table==='patient_diary_entries') {
+    if (request.method()==='POST' && rejectInsert) return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({code:'42501',message:'RLS denied'})});
+    data=request.method()==='POST' ? {...request.postDataJSON(),id:'diary-fixture',created_at:'2026-01-01T18:00:00Z'} : [{id:'diary-fixture',patient_id:'contract-patient',title:'Título ficticio',content:'Diario compartido ficticio',created_at:'2026-01-01T18:00:00Z'}];
+  } else if (table==='emotional_records' && request.method()==='POST') {
     if(rejectInsert) return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({code:'42501',message:'RLS denied'})});
     data={...record,...request.postDataJSON()};
   } else if(table==='emotional_records') data=[record];
@@ -36,6 +39,8 @@ await page.route('**/rest/v1/**',async route => {
 });
 try {
   await page.goto(base+'/demo/adultos');
+  const token = ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',Buffer.from(JSON.stringify({ sub:'contract-patient',aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600 })).toString('base64url'),Buffer.from('fixture-signature').toString('base64url')].join('.');
+  await page.evaluate(async token => { const {supabase}=await import('/src/services/supabase/client.js'); const result=await supabase.auth.setSession({access_token:token,refresh_token:'fixture-refresh'}); if(result.error) throw result.error; },token);
   const loaded=await page.evaluate(async()=>{const data=await import('/src/features/workspace/data.js');const auth=await import('/src/features/auth/services/auth.service.js');return {workspace:await data.loadWorkspace({demo:false,professional:false,userId:'contract-patient'}),profile:await auth.getProfile('contract-patient')};});
   assert.equal(loaded.workspace.consentActive,true); assert.equal(loaded.workspace.entries[0].intensity,0); assert.equal(loaded.workspace.features.appointments,false); assert.equal(loaded.profile.full_name,'Paciente de prueba');
   consent='revoked';
@@ -43,6 +48,7 @@ try {
   assert.equal(revoked.consentActive,false);
   const professional=await page.evaluate(async()=>{const data=await import('/src/features/workspace/data.js');return data.loadWorkspace({demo:false,professional:true,userId:'contract-therapist'});});
   assert.equal(professional.patients[0].display_name,'Paciente de prueba'); assert.equal(professional.features.notes,false);
+  consent='accepted';await page.evaluate(async()=>{const data=await import('/src/features/workspace/data.js');await data.loadWorkspace({demo:false,professional:false,userId:'contract-patient'});});
   await page.evaluate(async record=>{const data=await import('/src/features/workspace/data.js');await data.saveEntry(false,{...record,shared:true,emotion:'obsolete',note:'obsolete'});},record);
   const posted=requests.find(item=>item.method==='POST' && item.table==='emotional_records'); assert.equal(posted.table,'emotional_records'); assert.equal(posted.body.intensity,0); assert.equal('shared' in posted.body,false);assert.equal('id' in posted.body,false); assert.equal('emotion' in posted.body,false); assert.deepEqual(posted.body.emotions,['alegría','calma']);
   assert.equal(requests.some(item=>['emotional_entries','patient_assignments'].includes(item.table)),false);
@@ -51,9 +57,7 @@ try {
   rejectInsert=true;
   const denial=await page.evaluate(async record=>{try{const data=await import('/src/features/workspace/data.js');await data.saveEntry(false,record);return '';}catch(error){return error.message;}},record);
   assert.equal(denial.includes('consentimiento'),true);
-  const token = ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',Buffer.from(JSON.stringify({ sub:'contract-patient',aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600 })).toString('base64url'),Buffer.from('fixture-signature').toString('base64url')].join('.');
-  await page.evaluate(async token => { const {supabase}=await import('/src/services/supabase/client.js'); const result=await supabase.auth.setSession({access_token:token,refresh_token:'fixture-refresh'}); if(result.error) throw result.error; },token);
-  await page.goto(base+'/clearmind');
+  consent='revoked';await page.goto(base+'/clearmind');
   await page.waitForFunction(() => !document.body.innerText.includes('Verificando sesión'));
   await page.getByRole('heading',{name:'Hola, Paciente de prueba. Este espacio es tuyo.'}).waitFor();
   await page.getByText('Antes de guardar registros, hace falta habilitar tu consentimiento de tratamiento de datos. Contactá a tu psicóloga para completar ese paso.',{exact:true}).waitFor();
@@ -73,6 +77,24 @@ try {
   await dialog.getByRole('button',{name:'Atrás',exact:true}).click();
   await dialog.getByRole('button',{name:'Atrás',exact:true}).click();
   assert.equal(await dialog.locator('#record-context').inputValue(),'Contenido conservado tras error de RLS');
+  await dialog.getByRole('button',{name:'Cerrar',exact:true}).click();
+  await page.getByRole('button',{name:'Mi diario terapéutico',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'El diario terapéutico requiere habilitar'}).waitFor();
+  assert.equal(await page.locator('#diary-content').isDisabled(),true);
+  diaryAvailable=true;await page.getByRole('button',{name:'Reintentar',exact:true}).click();
+  await page.getByText('Diario compartido ficticio',{exact:true}).waitFor();
+  await page.locator('#diary-content').fill('Palabras conservadas tras rechazo RLS');
+  await page.getByRole('button',{name:'Guardar en mi diario terapéutico',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Tu texto sigue aquí.'}).waitFor();
+  assert.equal(await page.locator('#diary-content').inputValue(),'Palabras conservadas tras rechazo RLS');
+  rejectInsert=false;await page.getByRole('button',{name:'Guardar en mi diario terapéutico',exact:true}).click();
+  await page.getByText('Tu página quedó guardada. Tu psicóloga podrá leerla.',{exact:true}).waitFor();
+  const diaryPosted=requests.filter(item=>item.table==='patient_diary_entries'&&item.method==='POST').at(-1);
+  assert.deepEqual(Object.keys(diaryPosted.body).sort(),['client_entry_id','content','patient_id','title','written_at']);
+  consent='revoked';await page.reload();await page.getByRole('button',{name:'Mi diario terapéutico',exact:true}).click();
+  assert.equal(await page.locator('#diary-content').isDisabled(),true);
+  await page.getByText('Diario compartido ficticio',{exact:true}).waitFor();
+  console.log('PASS diary contract: missing module is isolated, retry, RLS failure retains text, exact payload, revoked consent blocks writing and preserves history');
   console.log('PASS sesión simulada: nombre real, aviso de consentimiento y formulario conservado después de rechazo al guardar');
   console.log('PASS integración simulada: emotional_records, full_name, therapist_patients, campos exactos, consentimiento aceptado/revocado, error RLS y módulos opcionales ausentes');
 } finally { await browser.close(); }

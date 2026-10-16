@@ -47,7 +47,7 @@ await page.route('https://clearmind-contract.invalid/**',async route=>{
   if(table==='profiles')return reply({id:patientId,full_name:'Paciente de prueba',role});
   if(table==='patients')return reply({status:'active'});
   if(table==='therapist_patients')return reply([{patient:{user_id:patientId,status:'active',service_line:'clearmind',profile:{id:patientId,full_name:'Paciente de prueba',role:'patient'}}}]);
-  if(['consent_events','emotional_records','appointments','clinical_notes'].includes(table))return reply([]);
+  if(['consent_events','emotional_records','patient_diary_entries','appointments','clinical_notes'].includes(table))return reply([]);
   throw new Error('Unexpected fixture endpoint '+url.pathname);
 });
 async function fillPatient(name,email,birth,program='clearmind'){
@@ -123,6 +123,26 @@ try {
   await page.goto(base+'/recuperar-acceso');await page.getByText('Contactá a tu psicóloga para que establezca una nueva contraseña temporal desde su panel.',{exact:true}).waitFor();
   assert.equal(await page.locator('input').count(),0);
   assert.equal(requests.some(req=>req.path.includes('/recover')||req.path.includes('/invite')||req.path.includes('/admin/')),false);
+  await page.setViewportSize({width:1400,height:1000});
+  await page.goto(base+'/clearmind');
+  await page.getByRole('button',{name:'Cambiar contraseña',exact:true}).click();
+  await page.locator('#personal-password').fill('Otra personal ficticia 2026');
+  await page.locator('#personal-confirmation').fill('Otra personal ficticia 2026');
+  await page.getByRole('button',{name:'Mostrar contraseña',exact:true}).click();
+  assert.equal(await page.locator('#personal-password').getAttribute('type'),'text');
+  const confirmations=requests.filter(req=>req.path.endsWith('/complete_patient_password_change')).length;
+  await page.getByRole('button',{name:'Guardar mi contraseña',exact:true}).click();
+  await page.getByText('Tu contraseña personal quedó guardada.',{exact:true}).waitFor();
+  assert.equal(requests.filter(req=>req.path.endsWith('/complete_patient_password_change')).length,confirmations);
+  role='child_patient';required=true;passwordChanged=false;
+  await page.goto(base+'/clearmind-kids');await page.waitForURL('**/cambiar-contrasena');
+  assert.equal(await page.locator('.theme-kids').count(),1);
+  await page.locator('#personal-password').fill(personal);await page.locator('#personal-confirmation').fill(personal);
+  await page.getByRole('button',{name:'Guardar mi contraseña',exact:true}).click();
+  await page.getByRole('link',{name:'Entrar a mi espacio',exact:true}).click();await page.waitForURL('**/clearmind-kids');
+  await page.getByRole('button',{name:'Cambiar contraseña',exact:true}).click();
+  await page.getByRole('heading',{name:'Una llave para tu espacio',exact:true}).waitFor();
+  console.log('PASS visible password setting, password update keeps form mounted, no activation RPC for routine change, Kids required change and setting');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS first login/direct route forced password change, mismatch/same password errors, confirmation retry and recovery without email');
 } finally {await browser.close();}

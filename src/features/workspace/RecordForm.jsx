@@ -27,8 +27,8 @@ export default function RecordForm({ demo, kids, userId, consentActive, onClose,
     if (!consentActive) { setError('Hace falta habilitar el consentimiento de tratamiento de datos antes de guardar. Contactá a tu psicóloga.'); return; }
     setSaving(true);
     try {
-      await saveEntry(demo, { patient_id: userId, recorded_at: recordedAt, emotions: selected, intensity, ...values });
-      await onSaved();
+      const result = await saveEntry(demo, { patient_id: userId, recorded_at: recordedAt, emotions: selected, intensity, ...values });
+      await onSaved(result);
     } catch (error) { setError(error.message || 'No pudimos guardar. Tu registro sigue aquí; intentá nuevamente.'); } finally { setSaving(false); }
   }
   return <Modal wide title={kids ? 'Mi registro emocional diario' : 'Registro emocional diario'} onClose={() => { if (!saving) onClose(); }}><form className="modal-body-content cm-form emotion-form" onSubmit={submit}>

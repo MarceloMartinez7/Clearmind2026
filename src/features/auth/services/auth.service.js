@@ -1,7 +1,9 @@
 
-import { supabase } from "../../../services/supabase/client";
+import { clearLocalAuthSession, supabase } from "../../../services/supabase/client";
+import { forgetSession, isNetworkError, offlineProfile } from '../../../offline/storage';
 
 export async function signIn(email, password) {
+  if (navigator.onLine === false) throw new Error('Para iniciar sesión por primera vez o cambiar de cuenta necesitás conexión a internet.');
   if (!supabase) {
     throw new Error("Falta configurar la conexión con Supabase.");
   }
@@ -21,9 +23,15 @@ export async function signOut() {
     throw new Error("Supabase no está configurado.");
   }
 
-  const { error } = await supabase.auth.signOut();
-
-  if (error) throw error;
+  const cached = await offlineProfile().catch(() => null);
+  if (navigator.onLine === false) {
+    clearLocalAuthSession();
+  } else {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error && !isNetworkError(error)) throw error;
+    clearLocalAuthSession();
+  }
+  await forgetSession(cached?.id).catch(() => {});
 }
 
 export async function getProfile(userId) {

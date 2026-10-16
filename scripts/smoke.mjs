@@ -46,7 +46,7 @@ try {
   await page.goto(base); await page.getByRole('heading', { name: 'Tu bienestar empieza por escucharte.' }).waitFor();
   await page.goto(base + '/clearmind'); await page.waitForURL('**/login');
   await page.goto(base + '/demo/adultos'); await saveEmotion(false, 0); await page.reload();
-  await click('Mi diario emocional');
+  await click('Mis registros emocionales');
   const card = page.locator('.journal-card').filter({ hasText: unique });
   await card.locator('summary').click();
   for (const value of Object.values(content)) await card.getByText(value, { exact: true }).first().waitFor();
@@ -72,7 +72,7 @@ try {
   await page.locator('#session-time').fill('16:00'); await click('Confirmar sesión'); await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await click('Mi agenda'); await click('Día siguiente'); await page.locator('.appointment-time').filter({ hasText: '16:00' }).waitFor();
   console.log('PASS módulos adicionales: pacientes, notas y agenda de demo');
-  await page.goto(base + '/demo/kids'); await saveEmotion(true,10); await click('Mi diario emocional');
+  await page.goto(base + '/demo/kids'); await saveEmotion(true,10); await click('Mis registros emocionales');
   const kidsCard = page.locator('.journal-card').filter({ hasText: unique + ' Kids' }); await kidsCard.locator('summary').click(); await kidsCard.getByText('Intensidad 10/10', { exact: true }).waitFor();
   await page.screenshot({ path:'tmp/brand/registro-kids.png',fullPage:true });
   console.log('PASS Kids: mismo registro completo, dos emociones e intensidad 10');

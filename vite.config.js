@@ -7,7 +7,12 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: "autoUpdate",
+      registerType: "prompt",
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,ttf}'],
+        navigateFallback: '/index.html',
+        cleanupOutdatedCaches: true
+      },
       includeAssets: ["pwa/apple-touch-icon.png"],
       manifest: {
         id: "/",

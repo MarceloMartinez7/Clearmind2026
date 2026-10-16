@@ -1,5 +1,8 @@
 import { supabase } from '../../services/supabase/client';
 import { recordPayload } from './recordModel';
+import { diaryPayload } from './diaryModel';
+import { cacheWorkspace, isNetworkError, operations, readState } from '../../offline/storage';
+import { mergeOperations, savePersistent, syncPending } from '../../offline/sync';
 export { emotions, emotionFor, localDay, localDateTime, dateLabel } from './recordModel';
 
 const daysAgo = (days, hour = 9) => { const date = new Date(); date.setDate(date.getDate() - days); date.setHours(hour, 15, 0, 0); return date.toISOString(); };
@@ -23,7 +26,7 @@ function seed() {
     current_feeling: 'Ahora me siento más acompañado y puedo seguir con mi día.',
     recorded_at: daysAgo(i, 9 + p), created_at: daysAgo(i, 9 + p),
   })));
-  return { patients, entries, notes: [], appointments: [
+  return { patients, entries, diaries: [], notes: [], appointments: [
     { id: 'appointment-1', patient_id: patients[0].id, starts_at: daysAgo(0, 10), duration: 50, mode: 'Presencial' },
     { id: 'appointment-2', patient_id: patients[1].id, starts_at: daysAgo(0, 14), duration: 45, mode: 'Videollamada' },
     { id: 'appointment-3', patient_id: patients[2].id, starts_at: daysAgo(-1, 9), duration: 50, mode: 'Presencial' },
@@ -31,7 +34,7 @@ function seed() {
 }
 const DEMO_KEY = 'clearmind:demo:v2';
 export function demoData() {
-  try { const data = JSON.parse(localStorage.getItem(DEMO_KEY)); if (Array.isArray(data?.entries) && Array.isArray(data?.patients) && Array.isArray(data?.appointments) && Array.isArray(data?.notes)) return data; } catch { /* Start a fresh fictitious dataset if storage is unavailable. */ }
+  try { const data = JSON.parse(localStorage.getItem(DEMO_KEY)); if (Array.isArray(data?.entries) && Array.isArray(data?.patients) && Array.isArray(data?.appointments) && Array.isArray(data?.notes)) return { ...data, diaries: Array.isArray(data.diaries) ? data.diaries : [] }; } catch { /* Start a fresh fictitious dataset if storage is unavailable. */ }
   return seed();
 }
 function demoWrite(collection, item) {
@@ -40,12 +43,13 @@ function demoWrite(collection, item) {
   data[collection].unshift(row); localStorage.setItem(DEMO_KEY, JSON.stringify(data)); return row;
 }
 function requireClient() { if (!supabase) throw new Error('La conexión con Supabase todavía no está configurada.'); }
-function unwrap(result) { if (result.error) throw result.error; return result.data || []; }
-export async function loadWorkspace({ demo, professional, userId }) {
+function unwrap(result) { if (result.error) throw Object.assign(new Error(result.error.message), result.error, { status: result.status }); return result.data || []; }
+async function loadServerWorkspace({ demo, professional, userId }) {
   if (demo) {
     const data = demoData(); data.entries.sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
-    return { ...data, features: { appointments: true, notes: true }, consentActive: true, followupActive: professional || data.patients.find(patient => patient.id === userId)?.status !== 'paused',
+    return { ...data, features: { appointments: true, notes: true, diary: true }, diaryError: '', consentActive: true, followupActive: professional || data.patients.find(patient => patient.id === userId)?.status !== 'paused',
       entries: professional ? data.entries : data.entries.filter((entry) => entry.patient_id === userId),
+      diaries: (professional ? data.diaries : data.diaries.filter(entry => entry.patient_id === userId)).sort((a, b) => b.created_at.localeCompare(a.created_at)),
       notes: professional ? data.notes : [], appointments: professional ? data.appointments : data.appointments.filter((item) => item.patient_id === userId) };
   }
   requireClient();
@@ -53,18 +57,54 @@ export async function loadWorkspace({ demo, professional, userId }) {
   const coreQueries = professional
     ? [recordsQuery, supabase.from('therapist_patients').select('patient:patients!therapist_patients_patient_id_fkey(user_id,status,service_line,profile:profiles!patients_user_id_fkey(id,full_name,role))').eq('therapist_id', userId).eq('status', 'active')]
     : [recordsQuery.eq('patient_id', userId), supabase.from('consent_events').select('event_type,created_at,id').eq('patient_id', userId).eq('consent_type', 'emotional_data_processing').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1), supabase.from('patients').select('status').eq('user_id', userId).single()];
-  // Optional modules never block the primary diary if their extra tables are absent.
-  const [core, appointmentResult, noteResult] = await Promise.all([
+  // Optional modules never block emotional records if their extra tables are absent.
+  const diaryQuery = supabase.from('patient_diary_entries').select('*').order('created_at', { ascending: false });
+  const [core, appointmentResult, noteResult, diaryResult] = await Promise.all([
     Promise.all(coreQueries),
     supabase.from('appointments').select('*').order('starts_at'),
     professional ? supabase.from('clinical_notes').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null }),
+    professional ? diaryQuery : diaryQuery.eq('patient_id', userId),
   ]);
   const [entries, related, patientStatus] = core.map(unwrap);
+  for (const result of [appointmentResult, noteResult, diaryResult]) if (result.error && isNetworkError({ ...result.error, status: result.status })) throw Object.assign(new Error(result.error.message), result.error, { status: result.status });
   return { entries, patients: professional ? related.map(({ patient }) => patient?.profile ? { ...patient.profile, display_name: patient.profile.full_name, service_line: patient.service_line, status: patient.status } : null).filter(Boolean) : [],
     consentActive: professional ? null : related[0]?.event_type === 'accepted',
     followupActive: professional ? true : patientStatus?.status === 'active',
     appointments: appointmentResult.error ? [] : appointmentResult.data || [], notes: noteResult.error ? [] : noteResult.data || [],
-    features: { appointments: !appointmentResult.error, notes: professional && !noteResult.error } };
+    diaries: diaryResult.error ? [] : diaryResult.data || [],
+    diaryError: !diaryResult.error ? '' : ['PGRST205', '42P01'].includes(diaryResult.error.code) ? 'El diario terapéutico requiere habilitar el módulo del diario terapéutico en la base de datos. Contactá a la persona encargada de la app.' : 'No pudimos cargar el diario terapéutico. Revisá tu conexión y reintentá.',
+    features: { appointments: !appointmentResult.error, notes: professional && !noteResult.error, diary: !diaryResult.error } };
+}
+export async function loadCachedWorkspace(userId) {
+  const cached = await readState(`workspace:${userId}`);
+  if (!cached) throw new Error('Abrí tu espacio con internet al menos una vez para prepararlo para usar sin conexión.');
+  return { ...mergeOperations(cached, await operations(userId)), offline: navigator.onLine === false };
+}
+export async function loadWorkspace(options) {
+  if (options.demo) return loadServerWorkspace(options);
+  if (!options.userId) throw new Error('Iniciá sesión para abrir tu espacio.');
+  if (navigator.onLine === false) return loadCachedWorkspace(options.userId);
+  try {
+    await syncPending(options.userId).catch(() => {});
+    const data = await loadServerWorkspace(options);
+    try {
+      await cacheWorkspace(options.userId, data);
+      return { ...mergeOperations(data, await operations(options.userId)), cachedAt: new Date().toISOString(), offline: false };
+    } catch { return { ...data, persistenceError: 'No pudimos preparar el almacenamiento sin conexión en este dispositivo. Revisá el espacio disponible.' }; }
+  } catch (error) {
+    if (!isNetworkError(error)) throw error;
+    return { ...await loadCachedWorkspace(options.userId), offline: true };
+  }
+}
+export async function saveDiaryEntry(demo, entry) {
+  const payload = diaryPayload(entry);
+  if (demo) {
+    const patient = demoData().patients.find(patient => patient.id === payload.patient_id);
+    if (!patient || (patient.status && patient.status !== 'active')) throw new Error('Tu seguimiento está pausado. Contactá a tu psicóloga para reactivarlo.');
+    try { return demoWrite('diaries', payload); }
+    catch { throw new Error('No pudimos guardar el diario terapéutico en este navegador. Tu texto sigue aquí; intentá de nuevo.'); }
+  }
+  return savePersistent('diaries', payload, payload.patient_id);
 }
 export async function saveEntry(demo, entry) {
   const payload = recordPayload(entry);
@@ -72,16 +112,13 @@ export async function saveEntry(demo, entry) {
     if (demoData().patients.find(patient => patient.id === payload.patient_id)?.status === 'paused') throw new Error('Tu seguimiento está pausado. Contactá a tu psicóloga para reactivarlo.');
     return demoWrite('entries', payload);
   }
-  requireClient();
-  const result = await supabase.from('emotional_records').insert(payload).select().single();
-  if (result.error?.code === '42501') throw new Error('No se pudo guardar: verificá que tu ficha de paciente y el consentimiento de tratamiento de datos estén activos.');
-  return unwrap(result);
+  return savePersistent('entries', payload, payload.patient_id);
 }
 export async function saveNote(demo, note) {
   if (demo) return demoWrite('notes', note);
-  requireClient(); return unwrap(await supabase.from('clinical_notes').insert(note).select().single());
+  return savePersistent('notes', note, note.psychologist_id);
 }
 export async function saveAppointment(demo, appointment) {
   if (demo) return demoWrite('appointments', appointment);
-  requireClient(); return unwrap(await supabase.from('appointments').insert(appointment).select().single());
+  return savePersistent('appointments', appointment, appointment.psychologist_id);
 }

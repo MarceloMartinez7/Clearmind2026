@@ -5,7 +5,7 @@ export { needsRepresentative } from '../../../../supabase/functions/patient-acco
 
 const DEMO_KEY = 'clearmind:demo:v2';
 function writeDemo(data) { localStorage.setItem(DEMO_KEY, JSON.stringify(data)); }
-function requireClient() { if (!supabase) throw new Error('Falta configurar la conexión con Supabase.'); }
+function requireClient() { if (!supabase) throw new Error('Falta configurar la conexión con Supabase.'); if (navigator.onLine === false) throw new Error('La gestión de cuentas, contraseñas y seguimiento necesita conexión a internet.'); }
 async function invoke(body) {
   requireClient();
   const { data, error } = await supabase.functions.invoke('patient-accounts', { body });

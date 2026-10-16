@@ -124,4 +124,54 @@ try {
   await assert.rejects(()=>as('authenticated',manual,()=>rpc('complete_patient_password_change',[])),/password_change_required/);
   console.log('PASS manual accounts: temporary credentials, server-enforced change, private hashes, reset leases and no consent bypass');
 
+
+  await db.exec(fs.readFileSync(new URL('../supabase/migrations/202610150001_patient_diaries.sql',import.meta.url),'utf8'));
+  const diaryInsert = (id, content='Palabras ficticias\nSegunda línea') => db.query('INSERT INTO public.patient_diary_entries(patient_id,title,content) VALUES($1,$2,$3) RETURNING *',[id,'Página ficticia',content]);
+  const diary = (await as('authenticated',adult,()=>diaryInsert(adult))).rows[0];
+  assert.equal(diary.content,'Palabras ficticias\nSegunda línea');
+  assert.equal((await as('authenticated',therapist,()=>db.query('SELECT * FROM public.patient_diary_entries'))).rows.length,1);
+  assert.equal((await as('authenticated',other,()=>db.query('SELECT * FROM public.patient_diary_entries'))).rows.length,0);
+  assert.equal((await as('authenticated',child,()=>db.query('SELECT * FROM public.patient_diary_entries'))).rows.length,0);
+  await assert.rejects(()=>as('authenticated',child,()=>diaryInsert(adult)),/row-level security/);
+  await assert.rejects(()=>as('authenticated',therapist,()=>diaryInsert(adult)),/row-level security/);
+  await assert.rejects(()=>as('anon',null,()=>db.query('SELECT * FROM public.patient_diary_entries')),/permission denied/);
+  await assert.rejects(()=>as('authenticated',adult,()=>db.query("UPDATE public.patient_diary_entries SET content='cambio'")),/permission denied/);
+  await assert.rejects(()=>as('authenticated',adult,()=>db.query('DELETE FROM public.patient_diary_entries')),/permission denied/);
+  await assert.rejects(()=>as('authenticated',adult,()=>db.query("INSERT INTO public.patient_diary_entries(patient_id,content,created_at) VALUES($1,'texto',now())",[adult])),/permission denied/);
+  await assert.rejects(()=>as('authenticated',adult,()=>diaryInsert(adult,'   ')),/check constraint/);
+  await assert.rejects(()=>as('authenticated',adult,()=>diaryInsert(adult,'x'.repeat(10001))),/check constraint/);
+  await as('service_role',null,()=>rpc('set_patient_followup_status',[therapist,adult,'paused']));
+  await assert.rejects(()=>as('authenticated',adult,()=>diaryInsert(adult)),/row-level security/);
+  assert.equal((await as('authenticated',adult,()=>db.query('SELECT * FROM public.patient_diary_entries'))).rows.length,1);
+  await as('service_role',null,()=>rpc('set_patient_followup_status',[therapist,adult,'active']));
+  await as('authenticated',adult,()=>db.query("INSERT INTO public.consent_events(patient_id,consent_type,event_type,document_version,actor_id) VALUES($1,'emotional_data_processing','revoked','fixture-only',$1)",[adult]));
+  await assert.rejects(()=>as('authenticated',adult,()=>diaryInsert(adult)),/row-level security/);
+  await assert.rejects(()=>as('authenticated',child,()=>diaryInsert(child)),/row-level security/);
+  await db.query("INSERT INTO public.consent_events(patient_id,consent_type,event_type,document_version,actor_id) VALUES($1,'emotional_data_processing','accepted','fixture-only',$2)",[child,therapist]);
+  await as('authenticated',child,()=>diaryInsert(child,'Página ficticia Kids'));
+  await db.query('INSERT INTO public.patient_diary_entries(patient_id,content) VALUES($1,$2)',[manual,'Fixture password gate']);
+  assert.equal((await as('authenticated',manual,()=>db.query('SELECT * FROM public.patient_diary_entries'))).rows.length,0);
+  await assert.rejects(()=>as('authenticated',manual,()=>diaryInsert(manual)),/row-level security/);
+  await db.query("UPDATE public.therapist_patients SET status='ended',ended_at=now() WHERE patient_id=$1",[adult]);
+  assert.equal((await as('authenticated',therapist,()=>db.query('SELECT * FROM public.patient_diary_entries WHERE patient_id=$1',[adult]))).rows.length,0);
+  const audit = (await db.query("SELECT metadata FROM public.security_audit WHERE table_name='patient_diary_entries'")).rows;
+  assert.equal(audit.length,3);assert.equal(JSON.stringify(audit).includes('Palabras'),false);
+  console.log('PASS diaries: own/assigned-only reading, immutable entries and timestamps, no anonymous access, consent/pause/password gating, Kids, ended assignment and content-free audit');
+
+
+  await db.exec(fs.readFileSync(new URL('../supabase/migrations/202610140002_professional_tools.sql',import.meta.url),'utf8'));
+  await db.exec(fs.readFileSync(new URL('../supabase/migrations/202610150002_offline_sync.sql',import.meta.url),'utf8'));
+  const offlineId='77777777-7777-4777-8777-777777777777';
+  const synced = (await as('authenticated',child,()=>db.query('INSERT INTO public.patient_diary_entries(patient_id,content,client_entry_id,written_at) VALUES($1,$2,$3,$4) RETURNING *',[child,'Offline fixture',offlineId,'2026-01-01T12:00:00Z']))).rows[0];
+  assert.equal(new Date(synced.written_at).toISOString(),'2026-01-01T12:00:00.000Z');
+  await assert.rejects(()=>as('authenticated',child,()=>db.query('INSERT INTO public.patient_diary_entries(patient_id,content,client_entry_id) VALUES($1,$2,$3)',[child,'Offline fixture',offlineId])),/duplicate key/);
+  await as('authenticated',child,()=>db.query("INSERT INTO public.emotional_records(patient_id,context,emotions,intensity,associated_thought,behavior,coping_strategy,current_feeling,client_entry_id) VALUES($1,'fixture',ARRAY['calma'],0,'fixture','fixture','fixture','fixture',$2)",[child,offlineId]));
+  await assert.rejects(()=>as('authenticated',child,()=>db.query("INSERT INTO public.emotional_records(patient_id,context,emotions,intensity,associated_thought,behavior,coping_strategy,current_feeling,client_entry_id) VALUES($1,'fixture',ARRAY['calma'],0,'fixture','fixture','fixture','fixture',$2)",[child,offlineId])),/duplicate key/);
+  await as('authenticated',therapist,()=>db.query('INSERT INTO public.clinical_notes(psychologist_id,patient_id,content,client_entry_id) VALUES($1,$2,$3,$4)',[therapist,child,'Offline note',offlineId]));
+  await assert.rejects(()=>as('authenticated',therapist,()=>db.query('INSERT INTO public.clinical_notes(psychologist_id,patient_id,content,client_entry_id) VALUES($1,$2,$3,$4)',[therapist,child,'Offline note',offlineId])),/duplicate key/);
+  await as('authenticated',therapist,()=>db.query("INSERT INTO public.appointments(psychologist_id,patient_id,starts_at,duration,mode,client_entry_id) VALUES($1,$2,now()+interval '1 day',50,'Presencial',$3)",[therapist,child,offlineId]));
+  await assert.rejects(()=>as('authenticated',therapist,()=>db.query("INSERT INTO public.appointments(psychologist_id,patient_id,starts_at,duration,mode,client_entry_id) VALUES($1,$2,now()+interval '1 day',50,'Presencial',$3)",[therapist,child,offlineId])),/duplicate key/);
+  assert.equal((await as('authenticated',other,()=>db.query('SELECT * FROM public.patient_diary_entries WHERE client_entry_id=$1',[offlineId]))).rows.length,0);
+  console.log('PASS offline migration: original writing time, duplicate rejection in all four collections and existing RLS remains effective');
+
 } finally { await db.close(); }

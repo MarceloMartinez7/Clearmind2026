@@ -11,6 +11,7 @@ import {
 
 import { useAuth } from "../../../contexts/useAuth";
 import { getRoleRoute } from "../../../utils/roleRedirect";
+import useConnection from '../../../offline/useConnection';
 
 const VALID_ROLES = [
   "patient",
@@ -20,6 +21,7 @@ const VALID_ROLES = [
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const online = useConnection();
   const { user, role, profile, loading, profileError } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -111,6 +113,7 @@ export default function LoginPage() {
         )}
 
         <form onSubmit={handleSubmit}>
+          {!online && <p className="notice">Para iniciar sesión necesitás internet. Si ya preparaste tu espacio en este dispositivo, mantené tu sesión abierta para usarlo sin conexión.</p>}
           <div className="mb-3">
             <label htmlFor="email" className="form-label">
               Correo electrónico
@@ -170,7 +173,7 @@ export default function LoginPage() {
           <button
             type="submit"
             className="btn btn-primary w-100"
-            disabled={submitting}
+            disabled={submitting || !online}
           >
             {submitting
               ? "Iniciando sesión..."

@@ -9,6 +9,7 @@ const page = await context.newPage(); page.setDefaultTimeout(15000);
 const base = process.env.CLEARMIND_URL || 'http://127.0.0.1:4173';
 const ids = { adult: '33333333-3333-4333-8333-333333333333', child: '44444444-4444-4444-8444-444444444444', professional: '11111111-1111-4111-8111-111111111111' };
 let account = 'adult', rejectWrites = false, loseResponse = false, holdWrites = false;
+let adultTransferred = false;
 let writes = 0, duplicates = 0;
 const rows = { emotional_records: [], patient_diary_entries: [], appointments: [], clinical_notes: [] };
 const errors = []; page.on('pageerror', error => errors.push(error.message));
@@ -31,20 +32,22 @@ await context.route('**/rest/v1/**', async route => {
   if (table === 'consent_events') return reply([{ id: 'fixture-consent', event_type: 'accepted', created_at: new Date().toISOString() }]);
   if (table === 'patients') return reply({ status: 'active' });
   if (table === 'list_patient_accounts') return reply([]);
-  if (table === 'therapist_patients') return reply(Object.entries(ids).filter(([name]) => name !== 'professional').map(([name, id]) => ({ patient: { user_id: id, status: 'active', service_line: name === 'child' ? 'clearmind_kids' : 'clearmind', profile: { id, full_name: name === 'child' ? 'Paciente Kids' : 'Paciente Adulto', role: name === 'child' ? 'child_patient' : 'patient' } } })));
+  if (table === 'list_care_team') return reply([{id:ids.professional,full_name:'Psicóloga Ficticia'}]);
+  if (table === 'therapist_patients') return reply(Object.entries(ids).filter(([name]) => name !== 'professional' && !(adultTransferred && name === 'adult')).map(([name, id]) => ({ patient: { user_id: id, status: 'active', service_line: name === 'child' ? 'clearmind_kids' : 'clearmind', profile: { id, full_name: name === 'child' ? 'Paciente Kids' : 'Paciente Adulto', role: name === 'child' ? 'child_patient' : 'patient' } } })));
   assert.ok(rows[table], 'Unexpected endpoint: ' + table);
   if (request.method() === 'POST') {
     writes++;
     if (holdWrites) return route.abort('internetdisconnected');
     if (rejectWrites) return reply({ code: '42501', message: 'RLS denied' }, 403);
     const payload = request.postDataJSON();
+    if (adultTransferred && actor === ids.professional && payload.patient_id === ids.adult) return reply({ code: '42501', message: 'RLS assignment denied' }, 403);
     if (rows[table].some(row => row.client_entry_id === payload.client_entry_id)) { duplicates++; return reply({ code: '23505', message: 'duplicate' }, 409); }
     const row = { ...payload, id: crypto.randomUUID(), created_at: new Date().toISOString() };
     rows[table].push(row);
     if (loseResponse) { loseResponse = false; return route.abort('connectionreset'); }
     return reply(row);
   }
-  let visible = rows[table].filter(row => actor === ids.professional || row.patient_id === actor);
+  let visible = rows[table].filter(row => actor === ids.professional ? !(adultTransferred && row.patient_id === ids.adult) : row.patient_id === actor);
   const clientId = url.searchParams.get('client_entry_id');
   if (clientId) return reply(visible.find(row => row.client_entry_id === clientId.slice(3)) || null);
   return reply(visible);
@@ -148,7 +151,19 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
   await context.setOffline(false); await waitUploaded(9);
   assert.equal(rows.clinical_notes.length, 1); assert.equal(rows.appointments.length, 1);
+  await context.setOffline(true);await nav('Mis pacientes');await page.getByRole('button',{name:/Paciente Adulto Ver proceso personal/}).click();
+  await page.locator('#professional-note').fill('Nota pendiente de paciente transferido');await click('Guardar nota');
+  await page.getByRole('dialog').getByRole('button',{name:'Cerrar',exact:true}).click();
+  adultTransferred=true;await context.setOffline(false);
+  await page.getByText('1 envío necesita revisión',{exact:true}).waitFor();
+  await page.waitForFunction(()=>!document.body.innerText.includes('Paciente Adulto'));
+  await page.reload();await nav('Mis pacientes');
+  assert.equal(await page.getByText('Nota pendiente de paciente transferido',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:/Paciente Adulto Ver proceso personal/}).count(),0);
+  await context.setOffline(true);await page.reload();await nav('Mis pacientes');
+  assert.equal(await page.getByRole('button',{name:/Paciente Adulto Ver proceso personal/}).count(),0);
   assert.deepEqual(errors, []);
+  console.log('PASS transferred patient: pending note is rejected and retained for review, refreshed cache and offline reload exclude the former patient and clinical content');
   console.log('PASS production offline PWA: adult/Kids and professional reload offline, IndexedDB persistence, diary/records/notes/agenda, original dates, reconnect, lost-response deduplication, blocked permissions/retry, logout and account isolation, mobile and no runtime errors');
 } catch (error) {
   await page.screenshot({ path: 'tmp/offline/failure.png', fullPage: true }).catch(() => {});

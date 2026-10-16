@@ -27,7 +27,7 @@ El cliente utiliza las variables públicas de `.env.example`. La clave administr
 
 ## Funcionamiento y permisos
 
-- Las acciones de la función son `create`, `reset_password` y `status`. Las acciones antiguas de invitación/reenvío ya no se aceptan.
+- Las acciones de la función son `create`, `reset_password` y `status`. `create` admite `assigned_psychologist_id` opcional, validado en el servidor; si falta, asigna al actor autenticado. Ver [equipo y asignaciones](CARE_TEAM_SETUP.md). Las acciones antiguas de invitación/reenvío ya no se aceptan.
 - Se utiliza Supabase Auth para establecer contraseñas. El acceso se habilita administrativamente sin enviar una confirmación de correo: el correo sirve de identificador de inicio de sesión y la profesional entrega las credenciales directamente. Esto no prueba que el paciente haya recibido o verificado un correo.
 - Las contraseñas temporales y personales requieren un mínimo de 12 caracteres y un máximo de 72 bytes, compatible con el hash de Auth. El formulario exige confirmación y permite mostrar/ocultar la temporal.
 - Las contraseñas en texto no se escriben en tablas de la aplicación, logs ni almacenamiento de la demo. Las solicitudes de establecimiento se envían a Auth; las respuestas nunca incluyen contraseñas.

@@ -18,7 +18,7 @@ function fixture({role='psychologist',invalidSession=false,conflict='',existing=
   },from:()=>({select:()=>({eq:()=>({single:async()=>({data:{role}})})})}),
   rpc:async(name,args)=>{
     calls.push([name,args]);
-    if(name==='begin_patient_account')return {error:conflict?new Error(conflict):null,data:{id:accountId,operation_id:'operation',email:patient.email,full_name:patient.full_name,auth_user_id:existing?patientId:null}};
+    if(['begin_patient_account','begin_assigned_patient_account'].includes(name))return {error:conflict?new Error(conflict):null,data:{id:accountId,operation_id:'operation',email:patient.email,full_name:patient.full_name,auth_user_id:existing?patientId:null}};
     if(name==='begin_patient_password_reset')return {error:conflict?new Error(conflict):null,data:{patient_id:patientId,operation_id:'operation'}};
     if(name==='provision_patient_account')return {data:patientId,error:provisionFailure?new Error('db unavailable'):null};
     return {error:null};
@@ -65,4 +65,16 @@ test('reset locks access before Auth password update and snapshots afterwards; d
 test('old email actions disabled and duplicate creation cannot replace existing credentials',async()=>{
   for(const action of ['invite','resend']){const f=fixture();assert.equal((await f.request({action,patient,temporary_password:password})).status,400);assert.equal(f.calls.length,0);}
   for(const conflict of ['email_conflict','account_exists','already_activated','busy']){const f=fixture({conflict});assert.equal((await f.request({action:'create',patient,temporary_password:password})).status,409);assert.equal(f.calls.length,1);}
+});
+test('selected psychologist uses trusted actor and validated target; no credential changes for invalid targets',async()=>{
+  const f=fixture();
+  assert.equal((await f.request({action:'create',patient,temporary_password:password,assigned_psychologist_id:accountId})).status,200);
+  assert.equal(f.calls[0][0],'begin_assigned_patient_account');
+  assert.equal(f.calls[0][1].p_actor_id,'trusted-professional');
+  assert.equal(f.calls[0][1].p_therapist_id,accountId);
+  const invalid=fixture();assert.equal((await invalid.request({action:'create',patient,temporary_password:password,assigned_psychologist_id:'bad'})).status,400);
+  assert.equal(invalid.calls.length,0);
+  const rejected=fixture({conflict:'invalid_psychologist'});
+  assert.equal((await rejected.request({action:'create',patient,temporary_password:password,assigned_psychologist_id:accountId})).status,409);
+  assert.equal(rejected.calls.some(([name])=>name==='create'),false);
 });

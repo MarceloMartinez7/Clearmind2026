@@ -4,10 +4,10 @@ import { loadCachedWorkspace, loadWorkspace } from './data';
 import { OFFLINE_CHANGED } from '../../offline/storage';
 import { syncPending } from '../../offline/sync';
 
-export default function useWorkspace({ demo, professional = false, kids = false }) {
+export default function useWorkspace({ demo, professional = false, kids = false, demoProfessionalId = 'demo-psychologist' }) {
   const { user, profile } = useAuth();
-  const userId = demo ? (professional ? 'demo-psychologist' : kids ? 'demo-mateo' : 'demo-paula') : user?.id;
-  const name = demo ? (professional ? 'Dra. Isabel Rivas' : kids ? 'Mateo' : 'Paula') : profile?.full_name || (professional ? 'Psicóloga' : 'bienvenido');
+  const userId = demo ? (professional ? demoProfessionalId : kids ? 'demo-mateo' : 'demo-paula') : user?.id;
+  const name = demo ? (professional ? demoProfessionalId === 'demo-psychologist' ? 'Dra. Isabel Rivas' : 'Lic. Ana Morales' : kids ? 'Mateo' : 'Paula') : profile?.full_name || (professional ? 'Profesional' : 'bienvenido');
   const [data, setData] = useState({ patients: [], entries: [], diaries: [], diaryError: '', appointments: [], notes: [], features: { appointments: false, notes: false, diary: false }, consentActive: false, followupActive: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

@@ -12,7 +12,10 @@ export function mergeOperations(data, ops) {
       if (!rows.has(op.id) || rows.get(op.id).sync_status) rows.set(op.id, { ...op.payload, ...(op.serverRow || {}), id: op.serverRow?.id || op.id, created_at: op.serverRow?.created_at || op.createdAt, sync_status: op.status === 'sent' ? undefined : op.status });
     }
     const time = row => collection === 'entries' ? row.recorded_at : collection === 'appointments' ? row.starts_at : row.written_at || row.created_at;
-    result[collection] = [...rows.values()].sort((a, b) => String(time(b)).localeCompare(String(time(a))));
+    // Retain pending work in the outbox, but never reintroduce a transferred
+    // patient's clinical content into a refreshed professional workspace.
+    const visible = [...rows.values()].filter(row => data.workspaceRole !== 'psychologist' || data.patients.some(patient => patient.id === row.patient_id));
+    result[collection] = visible.sort((a, b) => String(time(b)).localeCompare(String(time(a))));
   }
   return result;
 }

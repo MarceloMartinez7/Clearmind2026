@@ -8,6 +8,7 @@ const base=process.env.CLEARMIND_URL||'http://127.0.0.1:5173';
 const requests=[];const errors=[];page.on('pageerror',error=>errors.push(error.message));
 const patientId='33333333-3333-4333-8333-333333333333';
 let role='psychologist',required=false,passwordChanged=false,failConfirmation=false,rejectCreate=false;
+let assignedTherapist=patientId;
 const accounts=[];const temporary='Temporal ficticia 2026',personal='Personal ficticia 2026';
 const user=()=>({id:patientId,email:'fixture@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'});
 const token=['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',Buffer.from(JSON.stringify({sub:patientId,aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),Buffer.from('fixture-signature').toString('base64url')].join('.');
@@ -44,6 +45,9 @@ await page.route('https://clearmind-contract.invalid/**',async route=>{
     required=false;return reply(null);
   }
   if(table==='list_patient_accounts')return reply(accounts);
+  if(table==='list_care_team')return reply([{id:patientId,full_name:'Profesional de prueba'},{id:'22222222-2222-4222-8222-222222222222',full_name:'Segunda profesional'}]);
+  if(table==='list_patient_assignments')return reply([{patient_id:patientId,full_name:'Paciente para asignar',service_line:'clearmind',status:'active',therapist_id:assignedTherapist,therapist_name:assignedTherapist===patientId?'Profesional de prueba':'Segunda profesional'}]);
+  if(table==='assign_patient_psychologist'){assignedTherapist=body.p_therapist_id;return reply(null);}
   if(table==='profiles')return reply({id:patientId,full_name:'Paciente de prueba',role});
   if(table==='patients')return reply({status:'active'});
   if(table==='therapist_patients')return reply([{patient:{user_id:patientId,status:'active',service_line:'clearmind',profile:{id:patientId,full_name:'Paciente de prueba',role:'patient'}}}]);
@@ -143,6 +147,19 @@ try {
   await page.getByRole('button',{name:'Cambiar contraseña',exact:true}).click();
   await page.getByRole('heading',{name:'Una llave para tu espacio',exact:true}).waitFor();
   console.log('PASS visible password setting, password update keeps form mounted, no activation RPC for routine change, Kids required change and setting');
+  role='admin';required=false;
+  await page.goto(base+'/');await page.waitForURL('**/admin');
+  await page.getByRole('heading',{name:'Asignaciones de pacientes',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Cambiar psicólogo',exact:true}).click();
+  await page.getByLabel('Asignar psicólogo',{exact:true}).selectOption('22222222-2222-4222-8222-222222222222');
+  await page.getByRole('button',{name:'Cambiar asignación',exact:true}).click();
+  await page.getByRole('button',{name:'Confirmar asignación',exact:true}).click();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  const assignment=requests.find(req=>req.path.endsWith('/assign_patient_psychologist')).body;
+  assert.deepEqual(assignment,{p_patient_id:patientId,p_therapist_id:'22222222-2222-4222-8222-222222222222',p_expected_therapist_id:patientId});
+  assert.match(await page.getByRole('row').filter({hasText:'Paciente para asignar'}).innerText(),/Segunda profesional/);
+  role='patient';await page.goto(base+'/admin');await page.waitForURL('**/clearmind');
+  console.log('PASS real admin route and metadata UI, assignment RPC parameters and patient route protection');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS first login/direct route forced password change, mismatch/same password errors, confirmation retry and recovery without email');
 } finally {await browser.close();}

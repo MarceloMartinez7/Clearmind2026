@@ -11,8 +11,16 @@ npm run build
 npm run lint
 ```
 
-Demos sin cuenta: `/demo/adultos`, `/demo/kids`, `/demo/psicologa`.
-Espacios reales protegidos: `/clearmind`, `/clearmind-kids`, `/psicologa`.
+Demos sin cuenta: `/demo/adultos`, `/demo/kids`, `/demo/psicologa`, `/demo/admin`.
+Espacios reales protegidos: `/clearmind`, `/clearmind-kids`, `/psicologa`, `/admin`.
+
+## Uno o varios psicólogos
+
+En **Agregar paciente** se elige el psicólogo responsable; se selecciona a quien inició sesión por defecto. En la ficha del paciente se puede cambiar la asignación con confirmación, conservando su historial. Cada profesional consulta únicamente a sus pacientes actuales. Se mantiene un responsable activo por paciente.
+
+El panel **`/admin`** gestiona equipo y asignaciones, incluidos pacientes sin responsable, sin habilitar acceso a diarios o registros clínicos. Las cuentas profesionales/administrativas se aprovisionan desde Supabase por la persona autorizada. La demo profesional permite alternar entre dos psicólogas y abrir la administración ficticia.
+
+El módulo utiliza `supabase/migrations/202610160001_care_team.sql` y la función `patient-accounts` actualizada. Consultar [instalación, incorporación de profesionales y permisos](supabase/CARE_TEAM_SETUP.md).
 
 ## Diario terapéutico
 
@@ -111,6 +119,7 @@ node scripts/service-contract.mjs
 node scripts/diary-browser.mjs
 node scripts/accounts-browser.mjs
 node scripts/accounts-database.test.mjs
+node scripts/care-team-browser.mjs
 ```
 
 Las pruebas de navegador y de contrato necesitan servidor Vite activo, Playwright y Microsoft Edge. Si Playwright está en un runtime externo, establecer `CLEARMIND_PLAYWRIGHT_PATH` al `package.json` de ese paquete. `CLEARMIND_URL` permite cambiar la URL de prueba; por defecto `http://127.0.0.1:5173`.

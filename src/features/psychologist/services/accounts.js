@@ -17,10 +17,10 @@ async function invoke(body) {
   if (!data?.ok) throw new Error(data?.error || 'No se pudo completar la solicitud.');
   return data;
 }
-export async function loadPatientAccounts(demo) {
+export async function loadPatientAccounts(demo, therapistId = 'demo-psychologist') {
   if (demo) {
     const data = demoData();
-    return data.patients.map(patient => {
+    return data.patients.filter(patient => patient.therapist_id === therapistId).map(patient => {
       const row = data.invitations?.find(account => account.patient_id === patient.id);
       return { id: null, patient_id: patient.id, full_name: patient.display_name, email: `${patient.id}@example.invalid`,
         credentials_ready_at: '2026-01-01T00:00:00Z', password_change_required: false, ...row, simulated: true };
@@ -31,15 +31,16 @@ export async function loadPatientAccounts(demo) {
   if (error) throw new Error('El módulo de cuentas no está disponible. Verificá su instalación y tus permisos.');
   return data || [];
 }
-export async function createPatientAccount(demo, input, password) {
+export async function createPatientAccount(demo, input, password, actorId = 'demo-psychologist') {
   const patient = validateInvitation(input);
   validateTemporaryPassword(password);
-  if (!demo) return invoke({ action: 'create', patient, temporary_password: password });
+  const therapistId = input.assigned_psychologist_id || actorId;
+  if (!demo) return invoke({ action: 'create', patient, temporary_password: password, ...(input.assigned_psychologist_id ? { assigned_psychologist_id: input.assigned_psychologist_id } : {}) });
   const data = demoData();
   if ((data.invitations || []).some(row => row.email === patient.email)) throw new Error('Ese correo ya tiene una cuenta en la demo.');
   const id = crypto.randomUUID();
   data.invitations ||= [];
-  data.patients.unshift({ id, display_name: patient.full_name, role: patient.service_line === 'clearmind_kids' ? 'child_patient' : 'patient', status: 'active' });
+  data.patients.unshift({ id, display_name: patient.full_name, role: patient.service_line === 'clearmind_kids' ? 'child_patient' : 'patient', status: 'active', therapist_id: therapistId });
   data.invitations.unshift({ ...patient, id: crypto.randomUUID(), patient_id: id, created_at: new Date().toISOString(), credentials_ready_at: new Date().toISOString(), password_change_required: true, simulated: true });
   // The password is intentionally absent from the demo dataset as well.
   writeDemo(data); return { ok: true, patient_id: id };

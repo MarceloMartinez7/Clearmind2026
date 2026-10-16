@@ -80,6 +80,19 @@ export async function rememberProfile(profile) {
     store.put({ key: 'active', value: { id: profile.id } });
   });
 }
+export async function removeCachedPatient(owner, patientId) {
+  await transaction(['state'], 'readwrite', tx => {
+    const store = tx.objectStore('state');
+    store.get(`workspace:${owner}`).onsuccess = event => {
+      const data = event.target.result?.value;
+      if (!data) return;
+      const value = { ...data, patients: data.patients.filter(row => row.id !== patientId) };
+      for (const collection of ['entries','diaries','notes','appointments']) value[collection] = (data[collection] || []).filter(row => row.patient_id !== patientId);
+      store.put({ key: `workspace:${owner}`, value });
+    };
+  });
+  announce();
+}
 export async function forgetSession(owner) {
   await transaction(['state', 'outbox'], 'readwrite', tx => {
     const store = tx.objectStore('state');

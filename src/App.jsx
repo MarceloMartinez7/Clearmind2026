@@ -17,6 +17,7 @@ import RecoverPasswordPage from "./features/auth/pages/RecoverPasswordPage";
 import AdultHomePage from "./features/clearmind/pages/AdultHomePage";
 import KidsHomePage from "./features/clearmind-kids/pages/KidsHomePage";
 import PsychologistDashboard from "./features/psychologist/pages/PsychologistDashboard";
+import AdminDashboard from './features/admin/pages/AdminDashboard';
 import NotFoundPage from "./components/common/NotFoundPage";
 import InstallPrompt from "./components/common/InstallPrompt";
 import UpdatePrompt from './pwa/UpdatePrompt';
@@ -62,6 +63,7 @@ function AppRoutes() {
       <Route path="/cambiar-contrasena" element={<ChangePasswordPage />} />
       <Route path="/recuperar-acceso" element={<RecoverPasswordPage />} />
       <Route path="/demo/psicologa" element={<PsychologistDashboard demo />} />
+      <Route path="/demo/admin" element={<AdminDashboard demo />} />
       <Route path="/demo/adultos" element={<AdultHomePage demo />} />
       <Route path="/demo/kids" element={<KidsHomePage demo />} />
 
@@ -96,6 +98,7 @@ function AppRoutes() {
         />
       </Route>
 
+      <Route element={<ProtectedRoute allowedRoles={['admin']} />}><Route path="/admin" element={<AdminDashboard />} /></Route>
       <Route
         path="*"
         element={<NotFoundPage />}

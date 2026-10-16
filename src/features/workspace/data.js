@@ -34,8 +34,14 @@ function seed() {
 }
 const DEMO_KEY = 'clearmind:demo:v2';
 export function demoData() {
-  try { const data = JSON.parse(localStorage.getItem(DEMO_KEY)); if (Array.isArray(data?.entries) && Array.isArray(data?.patients) && Array.isArray(data?.appointments) && Array.isArray(data?.notes)) return { ...data, diaries: Array.isArray(data.diaries) ? data.diaries : [] }; } catch { /* Start a fresh fictitious dataset if storage is unavailable. */ }
-  return seed();
+  let result;
+  try { const data = JSON.parse(localStorage.getItem(DEMO_KEY)); if (Array.isArray(data?.entries) && Array.isArray(data?.patients) && Array.isArray(data?.appointments) && Array.isArray(data?.notes)) result = { ...data, diaries: Array.isArray(data.diaries) ? data.diaries : [] }; } catch { /* Start a fresh fictitious dataset if storage is unavailable. */ }
+  result ||= seed();
+  // Upgrade the existing demo without discarding any fictitious history.
+  result.patients = result.patients.map(patient => ({ ...patient, therapist_id: patient.therapist_id || 'demo-psychologist' }));
+  result.notes = result.notes.map(row => ({ ...row, psychologist_id: row.psychologist_id || 'demo-psychologist' }));
+  result.appointments = result.appointments.map(row => ({ ...row, psychologist_id: row.psychologist_id || 'demo-psychologist' }));
+  return result;
 }
 function demoWrite(collection, item) {
   const data = demoData();
@@ -47,10 +53,13 @@ function unwrap(result) { if (result.error) throw Object.assign(new Error(result
 async function loadServerWorkspace({ demo, professional, userId }) {
   if (demo) {
     const data = demoData(); data.entries.sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
+    const assigned = data.patients.filter(patient => patient.therapist_id === userId);
+    const canRead = row => professional ? assigned.some(patient => patient.id === row.patient_id) : row.patient_id === userId;
     return { ...data, features: { appointments: true, notes: true, diary: true }, diaryError: '', consentActive: true, followupActive: professional || data.patients.find(patient => patient.id === userId)?.status !== 'paused',
-      entries: professional ? data.entries : data.entries.filter((entry) => entry.patient_id === userId),
-      diaries: (professional ? data.diaries : data.diaries.filter(entry => entry.patient_id === userId)).sort((a, b) => b.created_at.localeCompare(a.created_at)),
-      notes: professional ? data.notes : [], appointments: professional ? data.appointments : data.appointments.filter((item) => item.patient_id === userId) };
+      workspaceRole: professional ? 'psychologist' : 'patient', patients: professional ? assigned : [],
+      entries: data.entries.filter(canRead),
+      diaries: data.diaries.filter(canRead).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      notes: professional ? data.notes.filter(row => canRead(row) && row.psychologist_id === userId) : [], appointments: data.appointments.filter(row => professional ? canRead(row) && row.psychologist_id === userId : canRead(row)) };
   }
   requireClient();
   const recordsQuery = supabase.from('emotional_records').select('*').order('recorded_at', { ascending: false });
@@ -67,7 +76,7 @@ async function loadServerWorkspace({ demo, professional, userId }) {
   ]);
   const [entries, related, patientStatus] = core.map(unwrap);
   for (const result of [appointmentResult, noteResult, diaryResult]) if (result.error && isNetworkError({ ...result.error, status: result.status })) throw Object.assign(new Error(result.error.message), result.error, { status: result.status });
-  return { entries, patients: professional ? related.map(({ patient }) => patient?.profile ? { ...patient.profile, display_name: patient.profile.full_name, service_line: patient.service_line, status: patient.status } : null).filter(Boolean) : [],
+  return { workspaceRole: professional ? 'psychologist' : 'patient', entries, patients: professional ? related.map(({ patient }) => patient?.profile ? { ...patient.profile, display_name: patient.profile.full_name, service_line: patient.service_line, status: patient.status, therapist_id: userId } : null).filter(Boolean) : [],
     consentActive: professional ? null : related[0]?.event_type === 'accepted',
     followupActive: professional ? true : patientStatus?.status === 'active',
     appointments: appointmentResult.error ? [] : appointmentResult.data || [], notes: noteResult.error ? [] : noteResult.data || [],

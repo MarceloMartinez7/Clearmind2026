@@ -3,6 +3,7 @@ export const ROLE_ROUTES = {
   patient: "/clearmind",
   child_patient: "/clearmind-kids",
   psychologist: "/psicologa",
+  admin: '/admin',
 };
 
 export function getRoleRoute(role, passwordChangeRequired = false) {

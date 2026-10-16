@@ -19,6 +19,7 @@ const VALID_ROLES = [
   "patient",
   "child_patient",
   "psychologist",
+  "admin",
 ];
 
 const SUPABASE_ERROR =

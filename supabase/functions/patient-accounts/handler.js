@@ -6,6 +6,7 @@ const messages = {
   account_exists: 'La cuenta ya existe. Usá Restablecer contraseña si necesita recuperar el acceso.',
   busy: 'Hay una solicitud en curso. Esperá unos minutos y volvé a intentar.',
   rate_limited: 'Esperá un minuto y volvé a intentar.',
+  invalid_psychologist: 'El psicólogo seleccionado no está disponible. Actualizá el equipo.',
 };
 export function createAccountHandler(admin, appUrl) {
   return async function handle(request) {
@@ -56,7 +57,10 @@ export function createAccountHandler(admin, appUrl) {
       }
       let details;
       try { details = validateInvitation(body.patient); } catch (error) { return reply({ error: error.message }, 400); }
-      const { data, error } = await admin.rpc('begin_patient_account', { p_therapist_id: actor, p_details: details });
+      if (body.assigned_psychologist_id !== undefined && !isUuid(body.assigned_psychologist_id)) return reply({ error: 'Elegí un psicólogo válido.' }, 400);
+      const { data, error } = body.assigned_psychologist_id
+        ? await admin.rpc('begin_assigned_patient_account', { p_actor_id: actor, p_therapist_id: body.assigned_psychologist_id, p_details: details })
+        : await admin.rpc('begin_patient_account', { p_therapist_id: actor, p_details: details });
       if (error) throw error;
       reservation = data;
       const credentials = { password, email_confirm: true };

@@ -21,7 +21,7 @@ await page.route('**/rest/v1/**',async route => {
   const request=route.request(); const url=new URL(request.url()); const table=url.pathname.split('/').at(-1);
   requests.push({table,method:request.method(),query:url.search,body:request.postDataJSON()});
   let data;
-  if (['appointments','clinical_notes'].includes(table) || (table==='patient_diary_entries' && !diaryAvailable)) return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST205',message:'Optional table absent'})});
+  if (['appointments','clinical_notes','google_calendar_events','list_google_appointments'].includes(table) || (table==='patient_diary_entries' && !diaryAvailable)) return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST205',message:'Optional table absent'})});
   if (table==='patient_diary_entries') {
     if (request.method()==='POST' && rejectInsert) return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({code:'42501',message:'RLS denied'})});
     data=request.method()==='POST' ? {...request.postDataJSON(),id:'diary-fixture',created_at:'2026-01-01T18:00:00Z'} : [{id:'diary-fixture',patient_id:'contract-patient',title:'Título ficticio',content:'Diario compartido ficticio',created_at:'2026-01-01T18:00:00Z'}];

@@ -2,6 +2,10 @@
 
 Aplicación React + Vite para el registro emocional diario, con interfaces para adultos, Kids y psicóloga. Mantiene los logotipos y las paletas de marca entregados, y sirve Unbounded desde archivos locales.
 
+## Informe de desarrollo y entrega
+
+El [informe acumulativo](docs/INFORME_DESARROLLO.md) reúne alcance, arquitectura, datos, seguridad, pruebas, hitos y pendientes de aceptación. Se actualiza al cerrar cada etapa y sirve de base para el documento final. La [copia Word](docs/Informe_de_desarrollo_ClearMind.docx) se genera desde esa fuente con `scripts/generate-development-report.py`, usando Python con `python-docx`; antes de entregar una exportación se revisa su paginación.
+
 ## Desarrollo
 
 ```sh
@@ -90,6 +94,8 @@ La psicóloga crea cuentas con una contraseña temporal desde su panel y puede r
 Para habilitarlo en otro Supabase, aplicar las migraciones 003 y 004, desplegar `supabase/functions/patient-accounts` y configurar la dirección de la app según [ACCOUNT_SETUP.md](supabase/ACCOUNT_SETUP.md). Las altas no aceptan consentimientos; los datos del representante quedan pendientes de verificación. El archivo base del usuario se conserva sin cambios.
 
 ### Agenda y notas
+
+La agenda también permite conectar **Google Calendar → ClearMind** desde **Mi agenda**: elegir calendario, consultar eventos y vincular cada cita con un paciente asignado. Google sigue siendo el lugar para crear, reprogramar y cancelar estos eventos. La conexión, migraciones, actualización automática y pruebas se explican en [GOOGLE_CALENDAR_SETUP.md](supabase/GOOGLE_CALENDAR_SETUP.md). Los eventos de Google funcionan aunque no esté instalado el módulo opcional de citas internas. La demo simula la conexión sin contactar Google.
 
 El script del usuario no incluye agenda ni notas profesionales. La migración opcional `supabase/migrations/202610140002_professional_tools.sql` añade solo `appointments` y `clinical_notes` sobre las tablas existentes, reutilizando `private.is_assigned_therapist`. No cambia perfiles, consentimientos ni políticas del diario.
 

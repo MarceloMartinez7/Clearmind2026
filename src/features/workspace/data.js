@@ -3,6 +3,7 @@ import { recordPayload } from './recordModel';
 import { diaryPayload } from './diaryModel';
 import { cacheWorkspace, isNetworkError, operations, readState } from '../../offline/storage';
 import { mergeOperations, savePersistent, syncPending } from '../../offline/sync';
+import { calendarAppointments, demoCalendar } from '../psychologist/services/googleCalendar';
 export { emotions, emotionFor, localDay, localDateTime, dateLabel } from './recordModel';
 
 const daysAgo = (days, hour = 9) => { const date = new Date(); date.setDate(date.getDate() - days); date.setHours(hour, 15, 0, 0); return date.toISOString(); };
@@ -55,11 +56,13 @@ async function loadServerWorkspace({ demo, professional, userId }) {
     const data = demoData(); data.entries.sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
     const assigned = data.patients.filter(patient => patient.therapist_id === userId);
     const canRead = row => professional ? assigned.some(patient => patient.id === row.patient_id) : row.patient_id === userId;
+    const calendarOwner = professional ? userId : data.patients.find(patient => patient.id === userId)?.therapist_id;
+    const imported = calendarAppointments((demoCalendar(calendarOwner).events || []).filter(row => professional || row.patient_id === userId), professional);
     return { ...data, features: { appointments: true, notes: true, diary: true }, diaryError: '', consentActive: true, followupActive: professional || data.patients.find(patient => patient.id === userId)?.status !== 'paused',
       workspaceRole: professional ? 'psychologist' : 'patient', patients: professional ? assigned : [],
       entries: data.entries.filter(canRead),
       diaries: data.diaries.filter(canRead).sort((a, b) => b.created_at.localeCompare(a.created_at)),
-      notes: professional ? data.notes.filter(row => canRead(row) && row.psychologist_id === userId) : [], appointments: data.appointments.filter(row => professional ? canRead(row) && row.psychologist_id === userId : canRead(row)) };
+      notes: professional ? data.notes.filter(row => canRead(row) && row.psychologist_id === userId) : [], appointments: [...data.appointments.filter(row => professional ? canRead(row) && row.psychologist_id === userId : canRead(row)), ...imported] };
   }
   requireClient();
   const recordsQuery = supabase.from('emotional_records').select('*').order('recorded_at', { ascending: false });
@@ -68,26 +71,27 @@ async function loadServerWorkspace({ demo, professional, userId }) {
     : [recordsQuery.eq('patient_id', userId), supabase.from('consent_events').select('event_type,created_at,id').eq('patient_id', userId).eq('consent_type', 'emotional_data_processing').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1), supabase.from('patients').select('status').eq('user_id', userId).single()];
   // Optional modules never block emotional records if their extra tables are absent.
   const diaryQuery = supabase.from('patient_diary_entries').select('*').order('created_at', { ascending: false });
-  const [core, appointmentResult, noteResult, diaryResult] = await Promise.all([
+  const [core, appointmentResult, noteResult, diaryResult, googleResult] = await Promise.all([
     Promise.all(coreQueries),
     supabase.from('appointments').select('*').order('starts_at'),
     professional ? supabase.from('clinical_notes').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null }),
     professional ? diaryQuery : diaryQuery.eq('patient_id', userId),
+    professional ? supabase.from('google_calendar_events').select('*').eq('psychologist_id', userId).eq('cancelled', false).order('starts_at') : supabase.rpc('list_google_appointments'),
   ]);
   const [entries, related, patientStatus] = core.map(unwrap);
-  for (const result of [appointmentResult, noteResult, diaryResult]) if (result.error && isNetworkError({ ...result.error, status: result.status })) throw Object.assign(new Error(result.error.message), result.error, { status: result.status });
+  for (const result of [appointmentResult, noteResult, diaryResult, googleResult]) if (result.error && isNetworkError({ ...result.error, status: result.status })) throw Object.assign(new Error(result.error.message), result.error, { status: result.status });
   return { workspaceRole: professional ? 'psychologist' : 'patient', entries, patients: professional ? related.map(({ patient }) => patient?.profile ? { ...patient.profile, display_name: patient.profile.full_name, service_line: patient.service_line, status: patient.status, therapist_id: userId } : null).filter(Boolean) : [],
     consentActive: professional ? null : related[0]?.event_type === 'accepted',
     followupActive: professional ? true : patientStatus?.status === 'active',
-    appointments: appointmentResult.error ? [] : appointmentResult.data || [], notes: noteResult.error ? [] : noteResult.data || [],
+    appointments: [...(appointmentResult.error ? [] : appointmentResult.data || []), ...(googleResult.error ? [] : professional ? calendarAppointments(googleResult.data || []) : (googleResult.data || []).map(row => ({ ...row, source: 'google' })))], notes: noteResult.error ? [] : noteResult.data || [],
     diaries: diaryResult.error ? [] : diaryResult.data || [],
     diaryError: !diaryResult.error ? '' : ['PGRST205', '42P01'].includes(diaryResult.error.code) ? 'El diario terapéutico requiere habilitar el módulo del diario terapéutico en la base de datos. Contactá a la persona encargada de la app.' : 'No pudimos cargar el diario terapéutico. Revisá tu conexión y reintentá.',
-    features: { appointments: !appointmentResult.error, notes: professional && !noteResult.error, diary: !diaryResult.error } };
+    features: { appointments: !appointmentResult.error, googleCalendar: !googleResult.error, notes: professional && !noteResult.error, diary: !diaryResult.error } };
 }
 export async function loadCachedWorkspace(userId) {
   const cached = await readState(`workspace:${userId}`);
   if (!cached) throw new Error('Abrí tu espacio con internet al menos una vez para prepararlo para usar sin conexión.');
-  return { ...mergeOperations(cached, await operations(userId)), offline: navigator.onLine === false };
+  return { ...mergeOperations(cached, await operations(userId), userId), offline: navigator.onLine === false };
 }
 export async function loadWorkspace(options) {
   if (options.demo) return loadServerWorkspace(options);
@@ -98,7 +102,7 @@ export async function loadWorkspace(options) {
     const data = await loadServerWorkspace(options);
     try {
       await cacheWorkspace(options.userId, data);
-      return { ...mergeOperations(data, await operations(options.userId)), cachedAt: new Date().toISOString(), offline: false };
+      return { ...mergeOperations(data, await operations(options.userId), options.userId), cachedAt: new Date().toISOString(), offline: false };
     } catch { return { ...data, persistenceError: 'No pudimos preparar el almacenamiento sin conexión en este dispositivo. Revisá el espacio disponible.' }; }
   } catch (error) {
     if (!isNetworkError(error)) throw error;

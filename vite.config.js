@@ -11,6 +11,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,ttf}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/google-calendar-callback\.html$/],
         cleanupOutdatedCaches: true
       },
       includeAssets: ["pwa/apple-touch-icon.png"],

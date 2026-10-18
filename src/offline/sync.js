@@ -4,9 +4,13 @@ import { isNetworkError, operations, putOperation, readOperation, readState, rem
 const tables = { entries: 'emotional_records', diaries: 'patient_diary_entries', notes: 'clinical_notes', appointments: 'appointments' };
 const running = new Map();
 export const pendingLabel = status => status === 'blocked' ? 'Guardado aquí · requiere revisión' : 'Guardado aquí · pendiente de enviar';
-export function mergeOperations(data, ops) {
+export function mergeOperations(data, ops, owner) {
   const result = { ...data };
   for (const collection of Object.keys(tables)) {
+    // Preserve only imported events already supplied by this owner's workspace.
+    // Outbox payloads cannot opt out of assignment checks by claiming a source.
+    const calendarRows = new Set(collection === 'appointments' && owner
+      ? (data[collection] || []).filter(row => row.source === 'google' && row.psychologist_id === owner) : []);
     const rows = new Map((data[collection] || []).map(row => [row.client_entry_id || row.id, row]));
     for (const op of ops.filter(item => item.collection === collection)) {
       if (!rows.has(op.id) || rows.get(op.id).sync_status) rows.set(op.id, { ...op.payload, ...(op.serverRow || {}), id: op.serverRow?.id || op.id, created_at: op.serverRow?.created_at || op.createdAt, sync_status: op.status === 'sent' ? undefined : op.status });
@@ -14,7 +18,7 @@ export function mergeOperations(data, ops) {
     const time = row => collection === 'entries' ? row.recorded_at : collection === 'appointments' ? row.starts_at : row.written_at || row.created_at;
     // Retain pending work in the outbox, but never reintroduce a transferred
     // patient's clinical content into a refreshed professional workspace.
-    const visible = [...rows.values()].filter(row => data.workspaceRole !== 'psychologist' || data.patients.some(patient => patient.id === row.patient_id));
+    const visible = [...rows.values()].filter(row => data.workspaceRole !== 'psychologist' || calendarRows.has(row) || data.patients.some(patient => patient.id === row.patient_id));
     result[collection] = visible.sort((a, b) => String(time(b)).localeCompare(String(time(a))));
   }
   return result;

@@ -4,3 +4,7 @@ additional_redirect_urls = ["http://127.0.0.1:5173/activar-cuenta", "http://loca
 
 [functions.patient-accounts]
 verify_jwt = true
+
+# Handler authenticates user JWTs and the private scheduler token itself.
+[functions.google-calendar]
+verify_jwt = false

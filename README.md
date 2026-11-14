@@ -59,6 +59,16 @@ Tres pasos: situación y emociones; pensamiento y conducta; estrategia y resulta
 
 Después de completar y guardar el registro aparece **Un mensaje para vos**, con el emoji y una frase de apoyo relacionada con cada emoción elegida. Las 12 opciones, incluida «Otra emoción», tienen textos para adultos y Kids; si se seleccionan dos emociones, se muestran ambas. Las frases están incluidas en la app y funcionan sin conexión. En ese caso se aclara que el registro está guardado en el dispositivo y pendiente de enviar. Cancelar o fallar al guardar conserva el flujo del formulario sin mostrar el mensaje de éxito.
 
+### Guardar y continuar después
+
+El registro guiado conserva un borrador local por paciente al cambiar campos o avanzar/retroceder. Se recuperan el paso, la fecha y hora, las emociones, intensidad y todos los textos, incluso incompletos. **Guardar y continuar después** confirma el guardado del borrador y cierra el formulario; cerrar con la X, Escape o el fondo también lo conserva antes de salir. En el espacio aparece **Continuar mi registro**. **Descartar borrador** requiere confirmación. Guardar el registro completo elimina su borrador y muestra las frases de apoyo habituales.
+
+El borrador real se guarda en IndexedDB, separado por cuenta y disponible sin conexión; persiste al cerrar sesión y se recupera al volver a la misma cuenta. No se envía a la psicóloga ni se sincroniza entre dispositivos. Si falla el almacenamiento, se informa y se conserva el formulario abierto. Hay una copia por cuenta en este navegador; editar desde varias pestañas puede sobrescribir cambios. Borrar los datos del sitio elimina también los borradores. La demo usa claves locales distintas para adulto y Kids.
+
+### Calendario emocional mensual
+
+Adultos y Kids tienen **Mi calendario emocional** en el menú y un acceso desde la gráfica semanal. Se puede cambiar de mes, volver a **Hoy** y seleccionar cualquier fecha para consultar todos sus registros completos. Los días muestran hasta dos emojis distintos y un contador de emociones adicionales; al abrirlos se ven todos los registros. Incluye días sin registros, cantidad de registros y distinción de hoy y fecha seleccionada. Agrupa por la fecha local de `recorded_at`, no por la fecha de envío. Sin conexión muestra los datos descargados y los registros locales pendientes; los borradores no aparecen en el calendario.
+
 El historial y la ficha de la psicóloga muestran todos los campos mediante «Ver registro completo». Los filtros consideran ambas emociones. La gráfica calcula intensidad promedio de 0 a 10, utilizando `recorded_at`, y distingue días sin registros de registros con intensidad cero.
 
 ## Esquema vigente: el script entregado por el usuario
@@ -81,7 +91,7 @@ La propuesta anterior se conserva en `supabase/archive/` y no debe aplicarse a e
 4. Completar el proceso de consentimiento correspondiente y registrar sus eventos con el actor correcto. El script exige un evento vigente `accepted` de tipo `emotional_data_processing` para INSERT/UPDATE. Para menores, el propio script reserva la aceptación de tratamiento de datos al representante verificado. La app no inventa aceptaciones ni verifica representantes.
 5. Entrar como paciente, guardar un registro completo y comprobar que lo ve la psicóloga asignada. Repetir con otro paciente y una psicóloga no asignada para comprobar el aislamiento real de RLS.
 
-La app consulta el último evento de consentimiento con el mismo orden del script (`created_at DESC, id DESC`). Si falta o está revocado, informa del paso pendiente y bloquea guardar. Sin conexión usa el último estado descargado; Supabase vuelve a comprobarlo al enviar. También traduce un rechazo RLS a un mensaje comprensible. No guarda borradores sin confirmar; las entradas guardadas y los datos descargados sí tienen una copia en IndexedDB para uso offline.
+La app consulta el último evento de consentimiento con el mismo orden del script (`created_at DESC, id DESC`). Si falta o está revocado, informa del paso pendiente y bloquea guardar. Sin conexión usa el último estado descargado; Supabase vuelve a comprobarlo al enviar. También traduce un rechazo RLS a un mensaje comprensible. Los borradores del registro guiado, las entradas guardadas y los datos descargados tienen almacenamiento local para uso offline; cada uno conserva su estado propio.
 
 Según las políticas entregadas, el paciente y su psicóloga actualmente asignada pueden leer los registros. El módulo de cuentas exige además que el paciente haya cambiado su contraseña temporal antes de leer o guardar su diario. No existe una columna `shared` ni privacidad seleccionable por registro; la interfaz refleja esa regla. Los representantes no obtienen acceso al contenido de los registros por la mera vinculación.
 
@@ -122,6 +132,10 @@ La prueba de PWA usa la compilación servida en `http://127.0.0.1:4173` por defe
 
 ```sh
 node scripts/record-model.test.mjs
+node scripts/record-draft-model.test.mjs
+node scripts/emotion-calendar-model.test.mjs
+node scripts/record-draft-calendar-browser.mjs
+node scripts/record-draft-storage-browser.mjs
 node scripts/smoke.mjs
 node scripts/service-contract.mjs
 node scripts/diary-browser.mjs
@@ -135,7 +149,8 @@ Las pruebas de navegador y de contrato necesitan servidor Vite activo, Playwrigh
 - Modelo: nombres exactos de columnas, límites 0/10, una o dos emociones sin duplicados, fechas y longitudes.
 - Navegador: formulario adulto y Kids, todos los campos, persistencia de demo, historial, segunda emoción, panel profesional, agenda/notas de demo, móvil y errores de ejecución.
 - Contrato de servicio: respuestas Supabase simuladas, consultas a las tablas del script, payload exacto, consentimiento aceptado/revocado, rechazo RLS y ausencia de tablas opcionales. No hace cambios en un proyecto real ni verifica políticas de un servidor real.
+- Borradores/calendario: restauración completa, datos incompletos, fallos de almacenamiento, descarte, separación adulto/Kids, fechas locales y móvil. La prueba de almacenamiento usa IndexedDB real con identidades ficticias y valida aislamiento al cerrar/cambiar sesión. Necesita Vite en desarrollo para importar el módulo local. La prueba offline de producción también comprueba borradores y calendario con registros pendientes.
 
 Las pruebas de diario cubren escritura de adultos/Kids, historial propio, saltos de línea, acceso de la psicóloga por listado/ficha, filtros, texto conservado tras fallo, consentimiento revocado, pausa y móvil. El contrato comprueba payload, rechazo RLS y tabla ausente. Las pruebas de PostgreSQL comprueban aislamiento, cambio de contraseña, permisos de columnas y auditoría. La suite de base de datos requiere PGlite en `tmp/account-check` (ver `supabase/ACCOUNT_SETUP.md`).
 
-La demo usa exclusivamente `clearmind:demo:v2` en localStorage; conserva sin modificar la antigua clave v1. Para reiniciar la demo, borrar solo la clave v2. No introducir información personal real. Capturas temporales en `tmp/brand/`.
+El historial de demo usa `clearmind:demo:v2` en localStorage; conserva sin modificar la antigua clave v1. Los borradores de demo usan `clearmind:record-draft:demo:demo-paula` y `clearmind:record-draft:demo:demo-mateo`. Para reiniciar el historial, borrar solo la clave v2; los borradores se descartan desde la interfaz o eliminando sus claves. No introducir información personal real. Capturas temporales en `tmp/brand/`.

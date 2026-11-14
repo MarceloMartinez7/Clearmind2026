@@ -5,6 +5,7 @@ El primer inicio de sesión y la primera carga del espacio requieren internet. E
 ## Qué funciona
 
 - Adultos y Kids: consultar el historial descargado, guardar páginas del diario terapéutico y registros emocionales.
+- Adultos y Kids: conservar y retomar el borrador del registro guiado, y consultar el calendario mensual con registros descargados y pendientes.
 - Psicóloga: consultar la última información descargada de sus pacientes, guardar notas profesionales y programar sesiones si esos módulos están instalados.
 - Cada guardado se confirma primero en una transacción de IndexedDB. Si falla el almacenamiento, no se limpia el formulario ni se anuncia que se guardó.
 - La interfaz distingue «guardado aquí · pendiente de enviar» de un envío confirmado. La psicóloga ve las entradas del paciente después de su sincronización.
@@ -16,6 +17,8 @@ El primer inicio de sesión y la primera carga del espacio requieren internet. E
 ## Permisos y cuentas
 
 Los datos y pendientes se separan por identificador de usuario. La cola solo se procesa con la sesión de su autor. Al cerrar sesión se borra el perfil y el historial descargado de esa cuenta; los pendientes se conservan, sin mostrarse a otra cuenta, para enviarlos cuando el mismo usuario vuelva a iniciar sesión. Cerrar sesión sin conexión también cierra el acceso local.
+
+El borrador del registro se conserva en el almacén local `state`, clave `record-draft:<usuario>`, incluso al cerrar sesión. Su lectura, escritura y eliminación comprueban la cuenta activa dentro de la misma transacción IndexedDB. No entra en la cola de envíos y la psicóloga no recibe su contenido hasta guardar el registro completo. No requiere migraciones ni cambios del servidor. En demo se usa localStorage con una clave distinta por paciente ficticio.
 
 Las políticas existentes se aplican de nuevo al enviar: consentimiento, seguimiento, cambio de contraseña y asignación. Una denegación no se trata como un fallo de conexión. Los rechazos de envíos previamente guardados quedan visibles para revisión y reintento. Si una sesión agendada ya pasó al recuperar la conexión, el servidor puede rechazarla; se conserva el pendiente y se informa del motivo.
 
@@ -42,6 +45,8 @@ La prueba offline usa `http://127.0.0.1:4173` por defecto y la compilación de p
 
 El navegador debe permitir IndexedDB y conservar los datos del sitio. Se solicita almacenamiento persistente como mejor esfuerzo; puede denegarse. Borrar los datos del navegador, usar una sesión privada que se cierre o perder el dispositivo puede eliminar pendientes aún no enviados. Las copias locales no se anuncian como cifradas; usar un dispositivo personal con bloqueo de pantalla. No se guardan respuestas de Supabase en el caché HTTP del service worker ni se copian tokens a la cola.
 
-Las actualizaciones de la PWA se ofrecen mediante un aviso y se aplican al pulsar «Actualizar app», para evitar recargas automáticas mientras se escribe. El contenido de un formulario aún no guardado sigue siendo un borrador en memoria.
+Las actualizaciones de la PWA se ofrecen mediante un aviso y se aplican al pulsar «Actualizar app», para evitar recargas automáticas mientras se escribe. El registro guiado guarda automáticamente el borrador al editar y ofrece «Guardar y continuar después» para confirmar que se guardó antes de cerrar. Si el almacenamiento falla, mantiene el formulario abierto e informa del problema. Esta recuperación no se aplica todavía a otros formularios, como una entrada del diario libre sin guardar.
+
+Los borradores se retoman en el mismo navegador y dispositivo; no se sincronizan entre equipos y una edición simultánea desde varias pestañas puede sobrescribir la copia de la misma cuenta. Borrar datos del sitio o perder el dispositivo puede eliminarlos. Descartar pide confirmación; guardar el registro completo elimina el borrador. Si falla esa limpieza después de un guardado exitoso, se avisa sin convertir el registro completo en un fallo ni pedir que se envíe otra vez.
 
 Referencias técnicas: [sesiones de Supabase](https://supabase.com/docs/guides/auth/sessions), [almacenamiento y persistencia en el navegador](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria), [actualizaciones de Vite PWA](https://vite-pwa-org.netlify.app/guide/auto-update).

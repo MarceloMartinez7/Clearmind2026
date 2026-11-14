@@ -38,6 +38,32 @@ export function readState(key) {
 export function writeState(key, value) {
   return transaction(['state'], 'readwrite', tx => tx.objectStore('state').put({ key, value }));
 }
+function recordDraftOperation(owner, mode, run) {
+  return transaction(['state'], mode, (tx, finish) => {
+    const store = tx.objectStore('state');
+    store.get('active').onsuccess = event => {
+      // Check ownership in the same transaction so a delayed write cannot
+      // restore a draft after this account has signed out or switched.
+      if (!owner || event.target.result?.value?.id !== owner) {
+        tx.abort();
+        return;
+      }
+      try { run(store, `record-draft:${owner}`, finish); }
+      catch { tx.abort(); }
+    };
+  });
+}
+export function readRecordDraft(owner) {
+  return recordDraftOperation(owner, 'readonly', (store, key, finish) => {
+    store.get(key).onsuccess = event => finish(event.target.result?.value);
+  });
+}
+export function writeRecordDraft(owner, value) {
+  return recordDraftOperation(owner, 'readwrite', (store, key) => store.put({ key, value }));
+}
+export function removeRecordDraft(owner) {
+  return recordDraftOperation(owner, 'readwrite', (store, key) => store.delete(key));
+}
 export function operations(owner) {
   return transaction(['outbox'], 'readonly', (tx, finish) => {
     tx.objectStore('outbox').index('owner').getAll(owner).onsuccess = event => finish(event.target.result.sort((a, b) => a.createdAt.localeCompare(b.createdAt)));

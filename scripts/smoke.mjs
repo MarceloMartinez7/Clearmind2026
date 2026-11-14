@@ -64,7 +64,8 @@ async function cancelledAndFailedSave() {
   await click('Registrar una emoción');
   await dialog.locator('#record-context').fill('Un registro ficticio que decido cancelar.');
   await dialog.getByRole('button', { name: 'Otra emoción', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Descartar borrador', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Sí, descartar', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await completion().count(), 0);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('clearmind:demo:v2')).entries.length), count);

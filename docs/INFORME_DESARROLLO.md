@@ -1,6 +1,6 @@
 # Informe de desarrollo y entrega de ClearMind
 
-Versión 0.2 | Actualización 13 de noviembre de 2026 | Zona horaria America/Managua
+Versión 0.3 | Actualización 13 de noviembre de 2026 | Zona horaria America/Managua
 
 ## 1 Propósito y estado del proyecto
 
@@ -8,7 +8,7 @@ ClearMind reúne el registro emocional diario de pacientes adultos y del program
 
 La aplicación cuenta con interfaces diferenciadas, cuentas de pacientes, diario terapéutico, administración de asignaciones, persistencia sin conexión e integración de lectura con Google Calendar. Hay verificaciones locales satisfactorias y comprobaciones remotas anteriores documentadas. La entrega de producción sigue pendiente de completar los criterios de aceptación, la configuración definitiva y los procesos de consentimiento y operación.
 
-El corte inicial corresponde al código local del 17 de octubre de 2026. La actualización del 13 de noviembre incorpora mensajes de apoyo al completar el registro emocional, sobre el commit local c3d5038 más los cambios de este hito todavía sin commit. Las verificaciones de octubre se conservan como evidencia histórica y las de noviembre se distinguen en la sección 8. La versión declarada en package.json es 0.0.0; la versión 0.2 identifica este informe, no una publicación del producto ni una aceptación de producción.
+El corte inicial corresponde al código local del 17 de octubre de 2026. El 13 de noviembre se incorporaron mensajes de apoyo al completar el registro emocional, consolidados en el commit local 0b7af57. El corte vigente añade borradores recuperables y calendario emocional mensual sobre ese commit, con cambios locales todavía sin commit. Las verificaciones de octubre y del hito anterior se conservan como evidencia histórica y las nuevas se distinguen en la sección 8. La versión declarada en package.json es 0.0.0; la versión 0.3 identifica este informe, no una publicación del producto ni una aceptación de producción.
 
 ### Objetivos
 
@@ -29,7 +29,7 @@ La condición «implementado» indica que existe código y documentación. Las v
 | ID | Módulo | Situación al corte |
 | --- | --- | --- |
 | F01 | Acceso y roles | Implementado con rutas protegidas y sesión de Supabase |
-| F02 | Registro emocional de adultos y Kids | Implementado con formulario, mensajes de apoyo al guardar, historial y gráfica |
+| F02 | Registro emocional de adultos y Kids | Implementado con formulario, borrador local recuperable, mensajes al guardar, calendario mensual, historial y gráfica |
 | F03 | Diario terapéutico | Implementado con lectura propia y del profesional asignado |
 | F04 | Cuentas y contraseñas | Implementado con alta manual, cambio obligatorio y restablecimiento |
 | F05 | Equipo y asignaciones | Implementado con un responsable activo por paciente |
@@ -48,6 +48,10 @@ El formulario tiene tres pasos y conserva el contenido al avanzar y retroceder. 
 Desde el hito del 13 de noviembre, después de guardar aparece el diálogo «Un mensaje para vos», con el emoji, nombre y frase de apoyo de cada emoción seleccionada. El catálogo cubre las 12 emociones, incluida «Otra emoción», con una versión para adultos y otra para Kids. Si se eligen dos, se muestran las dos frases. El mensaje se basa en las emociones del registro guardado; no interpreta los textos libres ni presume cómo se siente actualmente el paciente. No aparece al cancelar, en pasos intermedios ni al fallar el guardado. Un registro persistido sin conexión también recibe el mensaje, acompañado de la aclaración de que se conserva en el dispositivo y falta enviarlo.
 
 El historial y la ficha profesional permiten consultar el registro completo. Los filtros consideran ambas emociones. La gráfica usa la fecha original del momento y calcula la intensidad promedio; distingue un día sin registros de un registro con intensidad cero. La fecha original y la fecha de guardado en el servidor se conservan como conceptos separados.
+
+El hito posterior del 13 de noviembre añade guardado automático local del borrador del registro guiado. Se recuperan el paso, fecha y hora, una o dos emociones, intensidad y todos los textos, incluso incompletos. «Guardar y continuar después» confirma su persistencia y cierra; X, Escape y fondo conservan el borrador antes de cerrar. «Continuar mi registro» lo recupera y «Descartar borrador» pide confirmación. El guardado completo lo elimina. Un error de almacenamiento conserva el formulario y sus textos; una eventual falla de limpieza del borrador después de completar el registro se informa sin convertir el registro ya guardado en un error de envío.
+
+El menú de pacientes incorpora «Mi calendario emocional», con un acceso adicional desde la gráfica semanal. Permite recorrer meses, volver a hoy, seleccionar una fecha y consultar todos sus registros mediante las tarjetas existentes. Muestra dos emojis distintos por día y el número de emociones adicionales, con etiquetas accesibles que nombran todas; distingue días sin registros, fecha seleccionada y hoy. Usa el día local de recorded_at y no la fecha de sincronización. Incluye registros pendientes de envío y excluye borradores sin completar. Funciona para adultos y Kids con sus respectivas etiquetas.
 
 ### Diario terapéutico
 
@@ -146,7 +150,7 @@ El primer acceso y la primera descarga requieren internet. Después, el paciente
 
 La cola usa identificadores únicos para evitar duplicados y procesa únicamente operaciones de la cuenta autora. Se reintenta al recuperar conexión, abrir o retomar la app, periódicamente mientras está visible y mediante la acción manual. Con la app cerrada, los envíos de esta cola esperan a que se vuelva a abrir; esto es independiente del trabajo de Calendar en el servidor.
 
-Cerrar sesión borra el perfil y los datos descargados de esa cuenta, pero conserva sus pendientes aislados para un futuro ingreso del mismo usuario. Borrar datos del navegador o perder el dispositivo puede eliminar operaciones no enviadas. Un borrador todavía sin guardar permanece en memoria y puede perderse al cerrar. Una denegación de permisos queda visible para revisión y no se trata como simple falta de conexión.
+Cerrar sesión borra el perfil y los datos descargados de esa cuenta, pero conserva sus pendientes aislados y el borrador del registro guiado para un futuro ingreso del mismo usuario. El borrador no se envía al servidor ni al profesional: se guarda en IndexedDB con comprobación transaccional de la cuenta activa, o en claves de demo separadas para adulto y Kids. No se sincroniza entre dispositivos; editar desde varias pestañas de la misma cuenta puede sobrescribirlo. Borrar datos del navegador o perder el dispositivo puede eliminar operaciones no enviadas y borradores. Las entradas del diario libre y otros formularios sin guardar siguen en memoria; esta recuperación se limita al registro guiado. Una denegación de permisos queda visible para revisión y no se trata como simple falta de conexión.
 
 ## 8 Pruebas y evidencia disponible
 
@@ -170,7 +174,7 @@ Las guías registran comprobaciones remotas anteriores de alta y restablecimient
 
 Antes de entregar se debe guardar una evidencia final con fecha, versión o commit, entorno, resultado, incidencias y responsable de aceptación. Las capturas usarán datos ficticios y excluirán secretos e información clínica real.
 
-### Validación local del 13 de noviembre de 2026: mensajes de apoyo
+### Validación local del 13 de noviembre de 2026: mensajes de apoyo (hito anterior)
 
 La implementación se comprobó en Windows con Microsoft Edge sin interfaz, usando datos ficticios, Vite local en 127.0.0.1:5173 y la compilación de producción en 127.0.0.1:4173. Se instaló Playwright 1.56.1 únicamente en tmp/browser-check para ejecutar las pruebas, sin añadir una dependencia al producto. Los servicios de las pruebas de contrato y offline se simularon; estos resultados no acreditan el estado del servidor remoto.
 
@@ -188,6 +192,28 @@ La primera ejecución offline detectó que su simulación no contemplaba las lec
 
 No se ejecutaron nuevamente en este hito las suites de PostgreSQL, cuentas, diario, equipo, Calendar o instalación PWA independiente. No se desplegó esta funcionalidad ni se verificaron frases con cuentas reales o en producción. El catálogo es fijo, no utiliza IA ni servicios externos y no se guarda como nuevo dato del paciente. Quedan pendientes su aceptación de redacción y la comprobación en el entorno final dentro de P06. La copia Word corresponde a la versión anterior: este hito actualiza la fuente Markdown y no entrega una nueva exportación Word.
 
+### Validación local del 13 de noviembre de 2026: borradores y calendario mensual
+
+Se usaron Windows, Edge sin interfaz, Vite local en 127.0.0.1:5173 y compilación de producción en 127.0.0.1:4173. Playwright 1.56.1 sigue instalado únicamente en tmp/browser-check. Las identidades y el contenido de prueba son ficticios. La prueba offline utiliza sesiones y servicios simulados con IndexedDB real del navegador; no acredita cuentas reales ni el estado remoto de la base de datos.
+
+| Comprobación ejecutada | Resultado | Alcance |
+| --- | --- | --- |
+| npm run lint | Satisfactorio | Código del hito integrado |
+| npm run build | Satisfactorio con aviso de tamaño | Producción y service worker; bloque principal de 634,41 kB minificado |
+| node scripts/record-model.test.mjs | Satisfactorio | Contrato de registros completos preservado |
+| node scripts/record-draft-model.test.mjs | Satisfactorio | Datos incompletos, paso, fecha, intensidad cero, texto sin recortar, límites y formato versionado; rechazo de datos corruptos |
+| node scripts/emotion-calendar-model.test.mjs | Satisfactorio | Lunes-domingo, bisiestos, cambios de año, fechas locales, horario de verano, varios registros y emociones en Managua y Nueva York |
+| node scripts/record-draft-calendar-browser.mjs | Satisfactorio | Adultos/Kids, recuperación en pasos 2/3, guardado explícito y automático, recarga, campos completos, aislamiento demo, cuota de almacenamiento, descarte con confirmación, limpieza al finalizar, detalle del calendario y móvil |
+| node scripts/record-draft-storage-browser.mjs | Satisfactorio | IndexedDB real: recarga, conservación al cerrar sesión, bloqueo de lectura/escritura/borrado de borrador ajeno, reingreso, fallo de cuota con valor anterior intacto y eliminación |
+| node scripts/smoke.mjs | Satisfactorio | Registro adulto/Kids y frases, descarte sin éxito, reintento tras fallo, historial, vista profesional y móvil |
+| node scripts/service-contract.mjs | Satisfactorio | Servicios y sesión simulados; rechazo al guardar conserva el formulario y contrato previo se mantiene |
+| node scripts/offline-browser.mjs | Satisfactorio | Compilación de producción: borrador en paso 2 recuperado sin conexión, persistencia al cerrar sesión y aislamiento entre sesiones simuladas; calendario con registro pendiente; sincronización y conteos anteriores conservados |
+| Revisión visual | Satisfactorio | Calendario adulto de escritorio y móvil, calendario Kids móvil y borrador Kids de 390 × 844; sin desbordamiento horizontal |
+
+Las capturas ficticias están en tmp/brand/calendario-adulto.png, calendario-adulto-mobile.png, calendario-kids-mobile.png, borrador-adulto-restaurado.png y borrador-kids-mobile.png. Durante la revisión se corrigió la captura de una excepción síncrona de almacenamiento dentro del callback de IndexedDB para que se convierta en un error recuperable sin excepción global; la prueba de cuota confirmó que el valor anterior se conserva. Las operaciones de borrador se serializan para que guardar, descartar y completar no se adelanten a escrituras pendientes de esa instancia.
+
+Límites y pendientes: una copia local por cuenta y navegador, sin sincronización entre dispositivos ni resolución de edición simultánea en distintas pestañas. Una pérdida del almacenamiento o un cierre antes de completar la persistencia puede perder cambios; la interfaz indica el estado de guardado y el botón explícito espera su confirmación. No se hicieron cambios de esquema ni despliegues. No se repitieron las suites independientes de PostgreSQL, cuentas, diario, equipo, Calendar o instalación PWA. La aceptación con usuarios y dispositivos de destino sigue pendiente en P06/P07, incluido el comportamiento de borradores y calendario. Por indicación del usuario, el módulo integral de consentimiento queda fuera de este hito; sus controles existentes no se modificaron. Se actualizan las fuentes Markdown sin regenerar ni entregar Word.
+
 ## 9 Historial de hitos y decisiones
 
 | Fecha local | Hito | Evidencia |
@@ -197,11 +223,14 @@ No se ejecutaron nuevamente en este hito las suites de PostgreSQL, cuentas, diar
 | 16 de octubre de 2026 | Varios profesionales y asignación de pacientes | Commit efb4917 y guía de equipo |
 | 16 de octubre de 2026 | Configuración y pruebas reales de Calendar | Guía de Calendar; cambios locales aún sin commit |
 | 17 de octubre de 2026 | Inicio del informe acumulativo y verificación local | Este informe y comandos de la sección 8 |
-| 13 de noviembre de 2026 | Frases relacionadas con el emoji después de guardar, para adultos y Kids | Cambios locales sobre c3d5038; lint, build, modelo, smoke, contrato, offline y revisión visual de la sección 8 |
+| 13 de noviembre de 2026 | Frases relacionadas con el emoji después de guardar, para adultos y Kids | Commit local 0b7af57 y validación del hito en la sección 8 |
+| 13 de noviembre de 2026 | Borrador recuperable y calendario emocional mensual para adultos y Kids | Cambios locales sobre 0b7af57; lint, build, modelos, navegador, IndexedDB, contrato, offline y revisión visual de la sección 8 |
 
 Se mantuvo el esquema original como base para evitar reemplazar datos o políticas existentes. El registro guiado y el diario se separaron para permitir escritura libre sin perder la estructura de seguimiento. Se eligió un responsable activo por paciente, con acceso clínico limitado por asignación. Se adoptó el alta con contraseña temporal entregada por el profesional. Calendar funciona en modo de lectura y la vinculación de pacientes es manual. Los envíos sin conexión conservan la fecha de escritura y usan claves para evitar duplicados.
 
 Para los mensajes de apoyo se eligió un catálogo local de 24 textos (12 emociones por dos programas), disponible sin conexión y sin modificar tablas, permisos ni el contenido guardado. El diálogo se abre únicamente desde la confirmación de guardado y usa las emociones devueltas por ese proceso. Se mantiene visible el estado de envío pendiente, y cerrar el mensaje no genera otro registro. El texto permanece hasta que el paciente decide cerrar el diálogo.
+
+Para continuar después se eligió un borrador local por paciente, separado del registro completo y de la cola de sincronización. Se conserva al cerrar sesión para permitir retomarlo desde la misma cuenta. El calendario utiliza los registros ya cargados, sus fechas locales y las tarjetas de detalle existentes, complementando la gráfica semanal sin añadir consultas al servidor ni cambiar datos clínicos. Ambas funciones reutilizan el mismo flujo para adultos y Kids.
 
 ## 10 Pendientes y criterios de aceptación
 
@@ -220,7 +249,7 @@ Para los mensajes de apoyo se eligió un catálogo local de 24 textos (12 emocio
 | P11 | Consolidar versión de entrega | Commit o etiqueta, cambios incluidos y paquete reproducible |
 | P12 | Completar manuales y aceptación formal | Guías, capturas ficticias, capacitación y acta aprobada |
 
-La aceptación funcional debe comprobar un ciclo completo: alta, cambio de temporal, consentimiento válido, registro y diario del paciente, consulta por el profesional, denegación a una cuenta ajena, transferencia, escritura sin conexión y sincronización sin duplicados. Para los mensajes se revisarán las 12 emociones y su redacción en adultos/Kids, selección de dos emojis, ausencia de mensaje al fallar o cancelar y aclaración de guardado pendiente. Para Calendar se comprobarán autorización, cita vinculada, reprogramación, cancelación y vista limitada del paciente en el entorno definitivo.
+La aceptación funcional debe comprobar un ciclo completo: alta, cambio de temporal, consentimiento válido, registro y diario del paciente, consulta por el profesional, denegación a una cuenta ajena, transferencia, escritura sin conexión y sincronización sin duplicados. Para los mensajes se revisarán las 12 emociones y su redacción en adultos/Kids, selección de dos emojis, ausencia de mensaje al fallar o descartar y aclaración de guardado pendiente. Para borradores se comprobarán recuperación parcial tras recargar/cerrar sesión, separación de cuentas, error de almacenamiento, descarte y limpieza al completar; para el calendario, fecha local, varios registros por día, cambio de mes/año, días vacíos y consulta móvil/sin conexión. Para Calendar se comprobarán autorización, cita vinculada, reprogramación, cancelación y vista limitada del paciente en el entorno definitivo.
 
 No se consideran incluidos actualmente la revisión del diario en tiempo real, las notificaciones automáticas, las invitaciones de calendario, la creación de videollamadas ni la escritura de eventos de Google desde ClearMind. Cualquier ampliación se registrará como nuevo alcance.
 
@@ -255,3 +284,4 @@ La fuente editable del informe se conserva en docs/INFORME_DESARROLLO.md. La cop
 | --- | --- | --- |
 | 0.1 | 17 de octubre de 2026 | Primera consolidación funcional y técnica, pruebas locales y criterios de cierre |
 | 0.2 | 13 de noviembre de 2026 | Mensajes de apoyo relacionados con las emociones para adultos/Kids, validación local, límites y pendientes de aceptación; fuente Markdown actualizada sin regenerar Word |
+| 0.3 | 13 de noviembre de 2026 | Borradores recuperables por cuenta y calendario mensual; implementación y pruebas locales, revisión visual, límites de persistencia y alcance diferido de consentimiento; sin nueva copia Word |

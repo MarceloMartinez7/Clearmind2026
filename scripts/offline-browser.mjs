@@ -93,6 +93,35 @@ async function record(kids) {
   await message.getByRole('button', { name: 'Volver a mi espacio', exact: true }).click(); await message.waitFor({ state: 'hidden' });
   await page.getByText('Tu registro quedó guardado en este dispositivo. Se enviará al recuperar la conexión y abrir la app con esta cuenta.', { exact: true }).waitFor();
 }
+const adultRecordForm = () => page.getByRole('dialog', { name: 'Registro emocional diario', exact: true });
+async function keepAdultDraft(text) {
+  const previousWrites = writes;
+  await nav('Mi espacio'); await click('Registrar una emoción');
+  const dialog = adultRecordForm();
+  await dialog.locator('#record-context').fill(text);
+  await dialog.getByRole('button', { name: 'Calma', exact: true }).click();
+  await dialog.locator('#emotion-intensity').fill('0');
+  await dialog.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await dialog.locator('#record-associated_thought').fill('Pensamiento ficticio de borrador sin conexión');
+  await dialog.getByRole('button', { name: 'Guardar y continuar después', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Continuar mi registro', exact: true }).waitFor();
+  assert.equal(await page.getByRole('dialog', { name: 'Un mensaje para vos', exact: true }).count(), 0);
+  assert.equal(writes, previousWrites, 'Un borrador no genera envíos al servidor');
+}
+async function restoreAndDiscardAdultDraft(text) {
+  await click('Continuar mi registro');
+  const dialog = adultRecordForm();
+  assert.equal(await dialog.locator('#record-associated_thought').inputValue(), 'Pensamiento ficticio de borrador sin conexión');
+  assert.equal(await dialog.locator('#record-behavior').inputValue(), '');
+  await dialog.getByRole('button', { name: 'Atrás', exact: true }).click();
+  assert.equal(await dialog.locator('#record-context').inputValue(), text);
+  assert.equal(await dialog.locator('#emotion-intensity').inputValue(), '0');
+  assert.equal(await dialog.getByRole('button', { name: 'Calma', exact: true }).getAttribute('aria-pressed'), 'true');
+  await dialog.getByRole('button', { name: 'Descartar borrador', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Sí, descartar', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+}
 async function waitUploaded(count) { await page.waitForFunction(() => !document.querySelector('.offline-status.has-pending')); assert.equal(Object.values(rows).flat().length, count); }
 async function logout() { await click('Cerrar sesión'); await page.waitForURL('**/login'); await page.locator('#email').waitFor(); }
 try {
@@ -101,6 +130,10 @@ try {
   await page.evaluate(async () => { const registration = await navigator.serviceWorker.ready; if (!registration.active) throw new Error('SW not active'); });
   await page.reload(); await page.getByRole('heading', { name: 'Hola, Paciente Adulto. Este espacio es tuyo.' }).waitFor();
   await context.setOffline(true);
+  await keepAdultDraft('Borrador ficticio persistido en IndexedDB sin conexión');
+  await page.reload();
+  await restoreAndDiscardAdultDraft('Borrador ficticio persistido en IndexedDB sin conexión');
+  assert.equal(writes, 0);
   await nav('Mi diario terapéutico'); await page.locator('#diary-content').fill('Texto conservado si se llena el dispositivo');
   await page.evaluate(() => {
     window.fixtureOriginalPut = IDBObjectStore.prototype.put;
@@ -111,6 +144,11 @@ try {
   await page.evaluate(() => { IDBObjectStore.prototype.put = window.fixtureOriginalPut; });
   await diary('Palabras adultas sin internet\nSegunda línea'); await record(false);
   assert.equal(writes, 0);
+  await nav('Mi calendario emocional');
+  const localToday = await page.evaluate(() => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; });
+  await page.locator(`button[data-calendar-day="${localToday}"]`).click();
+  const offlineRecord = page.locator('.emotion-calendar-details .journal-card').filter({ hasText: 'Un momento sin conexión' });
+  await offlineRecord.getByText('Guardado aquí · pendiente de enviar', { exact: true }).waitFor();
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find(key => /^sb-.*-auth-token$/.test(key));
     const session = JSON.parse(localStorage.getItem(key)); session.expires_at = Math.floor(Date.now() / 1000) - 60;
@@ -140,15 +178,18 @@ try {
   await page.reload(); await nav('Mi diario terapéutico'); await page.getByText('Pendiente que requiere revisión', { exact: true }).waitFor();
   rejectWrites = false; await click('Reintentar envíos'); await waitUploaded(4);
   await context.setOffline(true); await diary('Pendiente exclusivo del adulto');
+  await keepAdultDraft('Borrador ficticio exclusivo del adulto tras cerrar sesión');
   await logout(); await page.waitForURL('**/login');
   await page.reload(); assert.equal(await page.locator('.diary-entry').count(), 0);
   await context.setOffline(false); await login('child'); await nav('Mi diario terapéutico');
+  assert.equal(await page.getByRole('button', { name: 'Continuar mi registro', exact: true }).count(), 0, 'La cuenta Kids no recibe el borrador adulto');
   assert.equal(await page.getByText('Pendiente exclusivo del adulto', { exact: true }).count(), 0);
   assert.equal(rows.patient_diary_entries.length, 3);
   await context.setOffline(true); await diary('Palabras Kids sin internet'); await record(true);
   await page.reload(); await nav('Mi diario terapéutico'); await page.getByText('Palabras Kids sin internet', { exact: true }).waitFor();
   await context.setOffline(false); await waitUploaded(6);
   await logout(); await login('adult'); await waitUploaded(7);
+  await restoreAndDiscardAdultDraft('Borrador ficticio exclusivo del adulto tras cerrar sesión');
   assert.ok(rows.patient_diary_entries.find(row => row.content === 'Pendiente exclusivo del adulto' && row.patient_id === ids.adult));
   await logout(); await login('professional');
   await context.setOffline(true); await nav('Diarios terapéuticos');
@@ -177,6 +218,7 @@ try {
   assert.equal(await page.getByRole('button',{name:/Paciente Adulto Ver proceso personal/}).count(),0);
   assert.deepEqual(errors, []);
   console.log('PASS transferred patient: pending note is rejected and retained for review, refreshed cache and offline reload exclude the former patient and clinical content');
+  console.log('PASS real-account drafts and calendar: IndexedDB draft reloads offline, no server writes, survives logout only for its account, and pending emotional records appear in the offline calendar');
   console.log('PASS production offline PWA: adult/Kids and professional reload offline, IndexedDB persistence, diary/records/notes/agenda, original dates, reconnect, lost-response deduplication, blocked permissions/retry, logout and account isolation, mobile and no runtime errors');
 } catch (error) {
   await page.screenshot({ path: 'tmp/offline/failure.png', fullPage: true }).catch(() => {});

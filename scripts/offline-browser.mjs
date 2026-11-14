@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
+import { emotionMessages } from '../src/features/workspace/emotionMessages.js';
 const require = createRequire(process.env.CLEARMIND_PLAYWRIGHT_PATH || new URL('../package.json', import.meta.url));
 const { chromium } = require('playwright');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -23,6 +24,11 @@ await context.route('**/auth/v1/**', async route => {
   const path = new URL(route.request().url()).pathname;
   await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(path.endsWith('/logout') ? {} : path.endsWith('/token') ? session() : user(ids[account])) });
 });
+await context.route('**/functions/v1/**', async route => {
+  assert.equal(new URL(route.request().url()).pathname.split('/').at(-1), 'google-calendar', 'Unexpected function endpoint');
+  assert.equal(route.request().postDataJSON().action, 'status');
+  await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: false, connected: false }) });
+});
 await context.route('**/rest/v1/**', async route => {
   const request = route.request(), url = new URL(request.url()), table = url.pathname.split('/').at(-1);
   const reply = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
@@ -32,6 +38,7 @@ await context.route('**/rest/v1/**', async route => {
   if (table === 'consent_events') return reply([{ id: 'fixture-consent', event_type: 'accepted', created_at: new Date().toISOString() }]);
   if (table === 'patients') return reply({ status: 'active' });
   if (table === 'list_patient_accounts') return reply([]);
+  if (table === 'list_google_appointments' || table === 'google_calendar_events') return reply([]);
   if (table === 'list_care_team') return reply([{id:ids.professional,full_name:'Psicóloga Ficticia'}]);
   if (table === 'therapist_patients') return reply(Object.entries(ids).filter(([name]) => name !== 'professional' && !(adultTransferred && name === 'adult')).map(([name, id]) => ({ patient: { user_id: id, status: 'active', service_line: name === 'child' ? 'clearmind_kids' : 'clearmind', profile: { id, full_name: name === 'child' ? 'Paciente Kids' : 'Paciente Adulto', role: name === 'child' ? 'child_patient' : 'patient' } } })));
   assert.ok(rows[table], 'Unexpected endpoint: ' + table);
@@ -72,13 +79,19 @@ async function diary(content) {
 }
 async function record(kids) {
   await nav('Mi espacio'); await click(kids ? 'Contar cómo me siento' : 'Registrar una emoción');
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: kids ? 'Mi registro emocional diario' : 'Registro emocional diario', exact: true });
   await dialog.locator('#record-context').fill('Un momento sin conexión'); await dialog.getByRole('button', { name: kids ? 'Tranquilo' : 'Calma', exact: true }).click();
   await dialog.getByRole('button', { name: 'Continuar', exact: true }).click();
   await dialog.locator('#record-associated_thought').fill('Pude escribir sin internet'); await dialog.locator('#record-behavior').fill('Me detuve para escribir');
   await dialog.getByRole('button', { name: 'Continuar', exact: true }).click();
   await dialog.locator('#record-coping_strategy').fill('Expresarme con palabras'); await dialog.locator('#record-current_feeling').fill('Me siento en calma');
   await dialog.getByRole('button', { name: kids ? 'Guardar en mi libro' : 'Guardar mi registro', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
+  const message = page.getByRole('dialog', { name: 'Un mensaje para vos', exact: true }); await message.waitFor();
+  assert.equal(await message.locator('.emotion-support').count(), 1);
+  await message.getByText(kids ? 'Tranquilo' : 'Calma', { exact: true }).waitFor();
+  await message.getByText(emotionMessages.calma[kids ? 'kids' : 'adult'], { exact: true }).waitFor();
+  await message.getByRole('button', { name: 'Volver a mi espacio', exact: true }).click(); await message.waitFor({ state: 'hidden' });
+  await page.getByText('Tu registro quedó guardado en este dispositivo. Se enviará al recuperar la conexión y abrir la app con esta cuenta.', { exact: true }).waitFor();
 }
 async function waitUploaded(count) { await page.waitForFunction(() => !document.querySelector('.offline-status.has-pending')); assert.equal(Object.values(rows).flat().length, count); }
 async function logout() { await click('Cerrar sesión'); await page.waitForURL('**/login'); await page.locator('#email').waitFor(); }

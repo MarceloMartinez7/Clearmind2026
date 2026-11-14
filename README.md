@@ -57,6 +57,8 @@ Se añade `patient_id` desde la sesión; los identificadores y timestamps de aud
 
 Tres pasos: situación y emociones; pensamiento y conducta; estrategia y resultado. Se conserva lo escrito al avanzar y retroceder. Los cinco campos narrativos son obligatorios en la interfaz, con máximo de 10 000 caracteres cada uno. Kids utiliza las mismas columnas y validaciones con preguntas más sencillas.
 
+Después de completar y guardar el registro aparece **Un mensaje para vos**, con el emoji y una frase de apoyo relacionada con cada emoción elegida. Las 12 opciones, incluida «Otra emoción», tienen textos para adultos y Kids; si se seleccionan dos emociones, se muestran ambas. Las frases están incluidas en la app y funcionan sin conexión. En ese caso se aclara que el registro está guardado en el dispositivo y pendiente de enviar. Cancelar o fallar al guardar conserva el flujo del formulario sin mostrar el mensaje de éxito.
+
 El historial y la ficha de la psicóloga muestran todos los campos mediante «Ver registro completo». Los filtros consideran ambas emociones. La gráfica calcula intensidad promedio de 0 a 10, utilizando `recorded_at`, y distingue días sin registros de registros con intensidad cero.
 
 ## Esquema vigente: el script entregado por el usuario

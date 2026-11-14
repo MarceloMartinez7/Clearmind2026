@@ -1,6 +1,6 @@
 # Informe de desarrollo y entrega de ClearMind
 
-Versión 0.1 | Actualización 17 de octubre de 2026 | Zona horaria America/Managua
+Versión 0.2 | Actualización 13 de noviembre de 2026 | Zona horaria America/Managua
 
 ## 1 Propósito y estado del proyecto
 
@@ -8,7 +8,7 @@ ClearMind reúne el registro emocional diario de pacientes adultos y del program
 
 La aplicación cuenta con interfaces diferenciadas, cuentas de pacientes, diario terapéutico, administración de asignaciones, persistencia sin conexión e integración de lectura con Google Calendar. Hay verificaciones locales satisfactorias y comprobaciones remotas anteriores documentadas. La entrega de producción sigue pendiente de completar los criterios de aceptación, la configuración definitiva y los procesos de consentimiento y operación.
 
-El corte corresponde al código local del 17 de octubre de 2026. La integración de Calendar y otros ajustes todavía incluyen archivos modificados o nuevos sin consolidar en un commit. La versión declarada en package.json es 0.0.0; la versión 0.1 identifica este informe, no una publicación del producto.
+El corte inicial corresponde al código local del 17 de octubre de 2026. La actualización del 13 de noviembre incorpora mensajes de apoyo al completar el registro emocional, sobre el commit local c3d5038 más los cambios de este hito todavía sin commit. Las verificaciones de octubre se conservan como evidencia histórica y las de noviembre se distinguen en la sección 8. La versión declarada en package.json es 0.0.0; la versión 0.2 identifica este informe, no una publicación del producto ni una aceptación de producción.
 
 ### Objetivos
 
@@ -29,7 +29,7 @@ La condición «implementado» indica que existe código y documentación. Las v
 | ID | Módulo | Situación al corte |
 | --- | --- | --- |
 | F01 | Acceso y roles | Implementado con rutas protegidas y sesión de Supabase |
-| F02 | Registro emocional de adultos y Kids | Implementado con formulario, historial y gráfica |
+| F02 | Registro emocional de adultos y Kids | Implementado con formulario, mensajes de apoyo al guardar, historial y gráfica |
 | F03 | Diario terapéutico | Implementado con lectura propia y del profesional asignado |
 | F04 | Cuentas y contraseñas | Implementado con alta manual, cambio obligatorio y restablecimiento |
 | F05 | Equipo y asignaciones | Implementado con un responsable activo por paciente |
@@ -44,6 +44,8 @@ La condición «implementado» indica que existe código y documentación. Las v
 ### Registro emocional
 
 El formulario tiene tres pasos y conserva el contenido al avanzar y retroceder. Registra fecha y hora del momento, situación o contexto, una o dos emociones sin duplicados, intensidad de 0 a 10, pensamiento asociado, reacción o conducta, estrategia de afrontamiento y resultado o sentimiento actual. Los cinco campos narrativos son obligatorios y admiten hasta 10 000 caracteres cada uno. Kids utiliza el mismo modelo con preguntas adaptadas.
+
+Desde el hito del 13 de noviembre, después de guardar aparece el diálogo «Un mensaje para vos», con el emoji, nombre y frase de apoyo de cada emoción seleccionada. El catálogo cubre las 12 emociones, incluida «Otra emoción», con una versión para adultos y otra para Kids. Si se eligen dos, se muestran las dos frases. El mensaje se basa en las emociones del registro guardado; no interpreta los textos libres ni presume cómo se siente actualmente el paciente. No aparece al cancelar, en pasos intermedios ni al fallar el guardado. Un registro persistido sin conexión también recibe el mensaje, acompañado de la aclaración de que se conserva en el dispositivo y falta enviarlo.
 
 El historial y la ficha profesional permiten consultar el registro completo. Los filtros consideran ambas emociones. La gráfica usa la fecha original del momento y calcula la intensidad promedio; distingue un día sin registros de un registro con intensidad cero. La fecha original y la fecha de guardado en el servidor se conservan como conceptos separados.
 
@@ -148,9 +150,9 @@ Cerrar sesión borra el perfil y los datos descargados de esa cuenta, pero conse
 
 ## 8 Pruebas y evidencia disponible
 
-Las siguientes verificaciones se ejecutaron en el corte del 17 de octubre de 2026. No crearon cuentas remotas ni modificaron eventos de Google.
+Las siguientes verificaciones se ejecutaron en el corte del 17 de octubre de 2026 y se conservan como evidencia histórica. No crearon cuentas remotas ni modificaron eventos de Google.
 
-| Comprobación | Resultado actual | Alcance |
+| Comprobación | Resultado del corte de octubre | Alcance |
 | --- | --- | --- |
 | npm run lint | Satisfactorio | Reglas estáticas de código |
 | npm run build | Satisfactorio con aviso | Construcción y generación de PWA |
@@ -162,11 +164,29 @@ Las siguientes verificaciones se ejecutaron en el corte del 17 de octubre de 202
 
 La compilación avisó de un bloque JavaScript de aproximadamente 616 kB minificado, por encima del umbral de 500 kB. La construcción terminó correctamente. Conviene evaluar carga inicial en dispositivos y conexiones de destino y, si corresponde, dividir el código antes del cierre.
 
-El repositorio también incluye pruebas de navegador para adultos y Kids, diario, cuentas, equipo, PWA, uso sin conexión y combinación de eventos de Calendar, además de contrato del servicio. Esas suites no se volvieron a ejecutar para elaborar este documento. Requieren servidores, Playwright y Edge conforme a las guías.
+El repositorio también incluye pruebas de navegador para adultos y Kids, diario, cuentas, equipo, PWA, uso sin conexión y combinación de eventos de Calendar, además de contrato del servicio. Esas suites no se ejecutaron en el corte inicial de octubre. Requieren servidores, Playwright y Edge conforme a las guías; las repetidas en noviembre se enumeran a continuación.
 
 Las guías registran comprobaciones remotas anteriores de alta y restablecimiento, transferencias, aislamiento y sincronización. Para Calendar registran autorización real, selección de calendario, importación, ejecución del programador y visualización de un evento de prueba después de corregir el filtro de caché. Estas evidencias históricas deben distinguirse de las pruebas locales de este corte. Los avisos previos del asesor de seguridad de cuentas y auditoría requieren inventario y evaluación de cierre.
 
 Antes de entregar se debe guardar una evidencia final con fecha, versión o commit, entorno, resultado, incidencias y responsable de aceptación. Las capturas usarán datos ficticios y excluirán secretos e información clínica real.
+
+### Validación local del 13 de noviembre de 2026: mensajes de apoyo
+
+La implementación se comprobó en Windows con Microsoft Edge sin interfaz, usando datos ficticios, Vite local en 127.0.0.1:5173 y la compilación de producción en 127.0.0.1:4173. Se instaló Playwright 1.56.1 únicamente en tmp/browser-check para ejecutar las pruebas, sin añadir una dependencia al producto. Los servicios de las pruebas de contrato y offline se simularon; estos resultados no acreditan el estado del servidor remoto.
+
+| Comprobación ejecutada | Resultado | Alcance |
+| --- | --- | --- |
+| npm run lint | Satisfactorio | Reglas estáticas del código actualizado |
+| npm run build | Satisfactorio con aviso de tamaño | Construcción de producción y generación de service worker; bloque principal de 620,27 kB minificado |
+| node scripts/record-model.test.mjs | Satisfactorio | Contrato de campos, fechas, intensidad y una o dos emociones |
+| node scripts/smoke.mjs | Satisfactorio | Frases y emojis de dos emociones para adultos/Kids, opción «Otra emoción», cancelación sin mensaje, fallo de almacenamiento con campos conservados y reintento sin duplicar; historial, vista profesional y móvil |
+| node scripts/service-contract.mjs | Satisfactorio | Payload y consultas simulados, consentimiento aceptado/revocado, rechazo al guardar con formulario conservado y módulos opcionales ausentes |
+| node scripts/offline-browser.mjs | Satisfactorio | Frase de calma para adulto/Kids con guardado pendiente, persistencia y recarga sin conexión, reconexión, deduplicación, rechazo/reintento y aislamiento de cuentas |
+| Revisión visual adicional | Satisfactorio | Diálogo con dos emociones en escritorio adulto y Kids de 390 × 844; sin desbordamiento horizontal, botón de regreso visible y cierre con Escape |
+
+La primera ejecución offline detectó que su simulación no contemplaba las lecturas de Calendar incorporadas anteriormente. Se completaron las respuestas ficticias de lectura y estado desconectado de Calendar, conservando los conteos originales; después pasó la suite completa. Las capturas locales de revisión están en tmp/brand/mensaje-adulto-desktop.png y tmp/brand/mensaje-kids-mobile.png, con identidades y contenido ficticios. La revisión visual usó un script temporal local, sin incorporarlo a las suites del repositorio.
+
+No se ejecutaron nuevamente en este hito las suites de PostgreSQL, cuentas, diario, equipo, Calendar o instalación PWA independiente. No se desplegó esta funcionalidad ni se verificaron frases con cuentas reales o en producción. El catálogo es fijo, no utiliza IA ni servicios externos y no se guarda como nuevo dato del paciente. Quedan pendientes su aceptación de redacción y la comprobación en el entorno final dentro de P06. La copia Word corresponde a la versión anterior: este hito actualiza la fuente Markdown y no entrega una nueva exportación Word.
 
 ## 9 Historial de hitos y decisiones
 
@@ -177,8 +197,11 @@ Antes de entregar se debe guardar una evidencia final con fecha, versión o comm
 | 16 de octubre de 2026 | Varios profesionales y asignación de pacientes | Commit efb4917 y guía de equipo |
 | 16 de octubre de 2026 | Configuración y pruebas reales de Calendar | Guía de Calendar; cambios locales aún sin commit |
 | 17 de octubre de 2026 | Inicio del informe acumulativo y verificación local | Este informe y comandos de la sección 8 |
+| 13 de noviembre de 2026 | Frases relacionadas con el emoji después de guardar, para adultos y Kids | Cambios locales sobre c3d5038; lint, build, modelo, smoke, contrato, offline y revisión visual de la sección 8 |
 
 Se mantuvo el esquema original como base para evitar reemplazar datos o políticas existentes. El registro guiado y el diario se separaron para permitir escritura libre sin perder la estructura de seguimiento. Se eligió un responsable activo por paciente, con acceso clínico limitado por asignación. Se adoptó el alta con contraseña temporal entregada por el profesional. Calendar funciona en modo de lectura y la vinculación de pacientes es manual. Los envíos sin conexión conservan la fecha de escritura y usan claves para evitar duplicados.
+
+Para los mensajes de apoyo se eligió un catálogo local de 24 textos (12 emociones por dos programas), disponible sin conexión y sin modificar tablas, permisos ni el contenido guardado. El diálogo se abre únicamente desde la confirmación de guardado y usa las emociones devueltas por ese proceso. Se mantiene visible el estado de envío pendiente, y cerrar el mensaje no genera otro registro. El texto permanece hasta que el paciente decide cerrar el diálogo.
 
 ## 10 Pendientes y criterios de aceptación
 
@@ -197,7 +220,7 @@ Se mantuvo el esquema original como base para evitar reemplazar datos o polític
 | P11 | Consolidar versión de entrega | Commit o etiqueta, cambios incluidos y paquete reproducible |
 | P12 | Completar manuales y aceptación formal | Guías, capturas ficticias, capacitación y acta aprobada |
 
-La aceptación funcional debe comprobar un ciclo completo: alta, cambio de temporal, consentimiento válido, registro y diario del paciente, consulta por el profesional, denegación a una cuenta ajena, transferencia, escritura sin conexión y sincronización sin duplicados. Para Calendar se comprobarán autorización, cita vinculada, reprogramación, cancelación y vista limitada del paciente en el entorno definitivo.
+La aceptación funcional debe comprobar un ciclo completo: alta, cambio de temporal, consentimiento válido, registro y diario del paciente, consulta por el profesional, denegación a una cuenta ajena, transferencia, escritura sin conexión y sincronización sin duplicados. Para los mensajes se revisarán las 12 emociones y su redacción en adultos/Kids, selección de dos emojis, ausencia de mensaje al fallar o cancelar y aclaración de guardado pendiente. Para Calendar se comprobarán autorización, cita vinculada, reprogramación, cancelación y vista limitada del paciente en el entorno definitivo.
 
 No se consideran incluidos actualmente la revisión del diario en tiempo real, las notificaciones automáticas, las invitaciones de calendario, la creación de videollamadas ni la escritura de eventos de Google desde ClearMind. Cualquier ampliación se registrará como nuevo alcance.
 
@@ -231,3 +254,4 @@ La fuente editable del informe se conserva en docs/INFORME_DESARROLLO.md. La cop
 | Versión | Fecha local | Cambios |
 | --- | --- | --- |
 | 0.1 | 17 de octubre de 2026 | Primera consolidación funcional y técnica, pruebas locales y criterios de cierre |
+| 0.2 | 13 de noviembre de 2026 | Mensajes de apoyo relacionados con las emociones para adultos/Kids, validación local, límites y pendientes de aceptación; fuente Markdown actualizada sin regenerar Word |
